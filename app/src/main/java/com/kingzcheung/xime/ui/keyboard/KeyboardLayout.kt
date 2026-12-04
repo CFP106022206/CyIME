@@ -1036,6 +1036,7 @@ fun KeyboardLayout(
                                             ?: bottomWeight(key)) +
                                             (if (key === bottomKeys.last()) fourteenMExtra else 0f) else 1f)
                                             .testTag("qwerty-key:$key"),
+                                        fontSize = letterKeyFontSize(TextUnit.Unspecified),
                                         swipeText = swipeUpText,
                                         symbolInputText = symbolInputValue(swipeUpCommitValue, swipeUpAction)
                     .takeUnless { longPressLabels != null && KeysConfigHelper.longPressLetters(isAsciiMode).isNotEmpty() },
