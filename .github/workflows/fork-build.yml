@@ -86,18 +86,23 @@ jobs:
         run: >
           ./gradlew assembleRel --no-daemon
           --init-script .github/fork/mod.init.gradle
-          -Pandroid.injected.build.abi=arm64-v8a
 
-      # 带 android.injected.build.abi 时 APK 可能在 intermediates/apk 而不是 outputs/apk，两处都找；
-      # 并打印签名证书，SHA-256 应为 A6:F5:00:5D…（CyIME-signing/cert.pem）。
+      # 打印签名证书（SHA-256 应为 a6f5005d…，CyIME-signing/cert.pem）；带 testOnly 的包手机装不上，直接判失败。
       - name: Collect and verify APK
         run: |
           mkdir -p dist
-          find app/build -name '*.apk' -path '*release*' ! -name '*unsigned*' ! -path '*androidTest*' -print -exec cp {} dist/ \;
+          find app/build/outputs/apk -name '*.apk' -path '*release*' ! -name '*unsigned*' -print -exec cp {} dist/ \;
           ls -la dist
           test -n "$(ls dist/*.apk 2>/dev/null)" || { echo "::error::没找到 APK"; find app/build -name '*.apk'; exit 1; }
           APKSIGNER=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)apksigner
           echo "apksigner: $APKSIGNER"
+          AAPT2=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt2
+          for apk in dist/*.apk; do
+            "$AAPT2" dump badging "$apk" | grep -E "^package:|native-code" || true
+            if "$AAPT2" dump xmltree --file AndroidManifest.xml "$apk" | grep -q -E 'testOnly[^=]*=(true|\(type 0x12\)0xffffffff)'; then
+              echo "::error::$apk 带 android:testOnly=true，手机装不上"; exit 1
+            fi
+          done
           # 只打印、不判失败：看日志里的 certificate DN / SHA-256 是否是自己的证书。
           for apk in dist/*.apk; do "$APKSIGNER" verify -v --print-certs "$apk" 2>&1 | grep -v -i "^WARNING" | head -40 || true; done
 

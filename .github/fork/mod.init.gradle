@@ -1,7 +1,17 @@
-// fork（ios-look）专用：包名加 .mod 后缀，和官方版同时安装。
-// 用 init script 而不是改 app/build.gradle.kts，跟上游同步时不会冲突。
+// fork（ios-look）专用，用 init script 而不是改 app/build.gradle.kts，跟上游同步时不会冲突。
+// - 包名加 .mod 后缀，和官方版同时安装。
+// - 只编 arm64-v8a：不能用 -Pandroid.injected.build.abi，那是 IDE 装机用的，产物会带 android:testOnly="true"，
+//   手机安装器报「软件包似乎无效」。这里在 finalizeDsl（build.gradle.kts 读完、DSL 锁定前）改 ABI 列表与分包。
 allprojects { p ->
     p.pluginManager.withPlugin('com.android.application') {
-        p.extensions.getByName('android').defaultConfig.applicationIdSuffix = '.mod'
+        def android = p.extensions.getByName('android')
+        android.defaultConfig.applicationIdSuffix = '.mod'
+        p.extensions.getByName('androidComponents').finalizeDsl { ext ->
+            ext.defaultConfig.ndk.abiFilters.clear()
+            ext.defaultConfig.ndk.abiFilters.add('arm64-v8a')
+            ext.splits.abi.reset()
+            ext.splits.abi.include('arm64-v8a')
+            ext.splits.abi.universalApk = false
+        }
     }
 }
