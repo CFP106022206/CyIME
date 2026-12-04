@@ -6,12 +6,12 @@ package com.kingzcheung.xime.ui.keyboard
  */
 internal object NineGridFrame {
     /**
-     * 左栏、主键区、右栏的宽度比。fork（ios-look）：上游是 0.8 / 3.4 / 0.8（共 5 份）；这里左栏仍占整宽 0.8/5，
-     * 右边四列（主键区三列 + 右栏）平分剩下的 4.2/5。MAIN 保持 3.4（底排 123 | 空格 | 语言按它分），其余同比例换算。
+     * 左栏、主键区、右栏的宽度比。fork（ios-look）：上游是 0.8 / 3.4 / 0.8；这里像 iOS 九宫格一样五列等宽，
+     * 左栏、右栏都和主键区的一列一样宽。MAIN 保持 3.4（底排 123 | 空格 | 语言按它分）。
      */
     const val MAIN = 3.4f
     const val ACTION = MAIN / 3f
-    const val SIDE = 0.8f * MAIN / 3.15f
+    const val SIDE = MAIN / 3f
     /** 九键、笔画左栏：上面三排高是符号面板，最下一排是 !@# 键。 */
     const val SIDE_PANEL_ROWS = 3f
     /** 九键、笔画最下一排：123 | 空格 | 语言；数字键盘底排的两个模式键也是这么宽。 */
