@@ -7,8 +7,8 @@ allprojects { p ->
         def android = p.extensions.getByName('android')
         android.defaultConfig.applicationIdSuffix = '.mod'
         p.extensions.getByName('androidComponents').finalizeDsl { ext ->
+            // 分包开着时 ndk.abiFilters 里不能再列 ABI（AGP 报 Conflicting configuration），清空后原生库按分包的 ABI 编。
             ext.defaultConfig.ndk.abiFilters.clear()
-            ext.defaultConfig.ndk.abiFilters.add('arm64-v8a')
             ext.splits.abi.reset()
             ext.splits.abi.include('arm64-v8a')
             ext.splits.abi.universalApk = false
