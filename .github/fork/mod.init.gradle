@@ -1,0 +1,7 @@
+// fork（ios-look）专用：包名加 .mod 后缀，和官方版同时安装。
+// 用 init script 而不是改 app/build.gradle.kts，跟上游同步时不会冲突。
+allprojects { p ->
+    p.pluginManager.withPlugin('com.android.application') {
+        p.extensions.getByName('android').defaultConfig.applicationIdSuffix = '.mod'
+    }
+}
