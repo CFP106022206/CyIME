@@ -168,7 +168,7 @@ object TransparentGlassTheme {
     internal fun glassKeyBase(color: Color): Color = when (color) {
         keyDark -> Color(0xFF1C1C1C)
         functionDark -> Color(0xFF353535)
-        else -> color
+        else -> IosSolidTheme.glassKeyBase(color)
     }
 
     /** 早期玻璃的功能键与字母键同样不透明，靠更亮的键色分开，不再减半。 */
@@ -194,13 +194,25 @@ object IosSolidTheme {
     private val bgDark = Color(0xFF2B2B2B)
     private val functionLight = Color(0xFFACB1BA)
     private val functionDark = Color(0xFF464646)
+    private val keyDark = Color(0xFF6B6B6B)
+
+    /**
+     * 玻璃下的深色键底，做法同「iOS 渐变」：键帽色按 1/按键不透明度提亮，#6B6B6B 一提就成纯白，
+     * 后面是白页时白字看不清，键盘就把两个不透明度自动加深到 80%～90%（滑条拉到 10% 也像实心）。
+     * 换成近黑的底后提亮出来的是一层淡灰：背景 80% 时按键滑条拉到哪都不再被加深，字母键仍比底色浅、功能键更暗。
+     */
+    internal fun glassKeyBase(color: Color): Color = when (color) {
+        keyDark -> Color(0xFF262626)
+        functionDark -> Color(0xFF1C1C1C)
+        else -> color
+    }
 
     fun create() = PureBlackTheme.create().copy(
         id = ID, name = "iOS 纯色",
         keyboardBgLight = bgLight, keyboardBgDark = bgDark,
         candidateBarBgLight = bgLight, candidateBarBgDark = bgDark,
         surfaceLight = bgLight, surfaceDark = bgDark,
-        keyBgLight = Color.White, keyBgDark = Color(0xFF6B6B6B),
+        keyBgLight = Color.White, keyBgDark = keyDark,
         specialKeyLight = functionLight, specialKeyDark = functionDark,
         enterKeyLight = functionLight, enterKeyDark = functionDark,
         keyTextColorLight = Color.Black, keyTextColorDark = Color.White,
