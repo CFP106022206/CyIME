@@ -522,6 +522,7 @@ internal fun InputExperienceSettings(
                 Slider(value = settings.keyTextScale, onValueChange = { settings = settings.copy(keyTextScale = it) },
                     onValueChangeFinished = { settings.save(context) }, valueRange = 0.8f..1.6f, steps = 15)
             }
+            com.kingzcheung.xime.ui.keyboard.LetterKeyTextScaleSetting(settings.keyTextScale)
             divider()
             // 原「字母键显示大写」「中文键盘字母显示大写」两个互锁开关合成三选一（11-01），存的值不变，见 KeyLabelCaseChoice。
             Column(Modifier.settingsSearchAnchor("键帽字母大小写", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
