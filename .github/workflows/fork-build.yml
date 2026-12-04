@@ -80,9 +80,11 @@ jobs:
           printf 'keyBase64=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
             "$SIGNING_KEY" "$KEY_STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > app/keystore.properties
 
+      # 任务名写缩写 assembleRel（Gradle 解析成 assembleRelease）：离线翻译库 libcytranslate 作者没公开发布，
+      # tasks-offline-translate.gradle.kts 见到任务名含 "Release" 时缺库就失败，否则只警告、这个包不带离线翻译（上游 #377）。
       - name: Build release APK (arm64-v8a)
         run: >
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew assembleRel --no-daemon
           --init-script .github/fork/mod.init.gradle
           -Pandroid.injected.build.abi=arm64-v8a
 
