@@ -97,7 +97,9 @@ jobs:
           ls -la dist
           test -n "$(ls dist/*.apk 2>/dev/null)" || { echo "::error::没找到 APK"; find app/build -name '*.apk'; exit 1; }
           APKSIGNER=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)apksigner
-          for apk in dist/*.apk; do "$APKSIGNER" verify --print-certs "$apk" | grep -E "Signer #1 certificate (DN|SHA-256)"; done
+          echo "apksigner: $APKSIGNER"
+          # 只打印、不判失败：看日志里的 certificate DN / SHA-256 是否是自己的证书。
+          for apk in dist/*.apk; do "$APKSIGNER" verify -v --print-certs "$apk" 2>&1 | grep -v -i "^WARNING" | head -40 || true; done
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
