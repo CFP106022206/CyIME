@@ -100,6 +100,9 @@ data class KeyboardColorScheme(
     val enterKeyDark: Color? = null,
     val specialKeyTextColorLight: Color? = null,
     val specialKeyTextColorDark: Color? = null,
+    /** 回车键面是发送、搜索、前往、完成时的底色（iOS 蓝，字为白色）；null 时和普通回车一样。 */
+    val enterActionKeyLight: Color? = null,
+    val enterActionKeyDark: Color? = null,
 )
 
 object KeyboardThemes {
@@ -109,6 +112,7 @@ object KeyboardThemes {
     /** 硬编码的默认主题列表（兜底，其余主题由 xime.yaml color_schemes 提供）。 */
     private val defaultThemes = listOf(
         TransparentGlassTheme.create(),
+        IosSolidTheme.create(),
         PureBlackTheme.create(),
         SoftLavenderTheme.create(),
         SoftBlueTheme.create()
@@ -499,6 +503,11 @@ object KeyboardThemes {
         val theme = getRenderingScheme(themeId)
         return if (isDark) theme.enterKeyDark ?: theme.specialKeyDark
         else theme.enterKeyLight ?: theme.specialKeyLight
+    }
+
+    fun getEnterActionKeyColor(themeId: String, isDark: Boolean): Color? {
+        val theme = getRenderingScheme(themeId)
+        return if (isDark) theme.enterActionKeyDark else theme.enterActionKeyLight
     }
 
     fun getSpecialKeyTextColor(themeId: String, isDark: Boolean): Color {

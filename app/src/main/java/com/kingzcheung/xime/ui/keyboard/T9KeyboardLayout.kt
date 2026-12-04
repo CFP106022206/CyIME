@@ -960,7 +960,9 @@ internal fun T9MergedEnterKey(
     shadowElevation: Dp = 1.dp,
     shadowShapeRadius: Dp = 8.dp,
 ) {
-    val enter = LocalEnterKeyColors.current
+    val action = enterActionColors(text)
+    val enter = action ?: LocalEnterKeyColors.current
+    EnterActionGlass(action != null) {
     SwipeableIconKeyButton(
         icon = rememberVectorPainter(actionKeyIcon(text)),
         onClick = onClick,
@@ -976,6 +978,7 @@ internal fun T9MergedEnterKey(
         gapLight = GapLightKind.SWEEP,
         shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
     )
+    }
 }
 
 // ─── 九键数字键（可长按） ──────────────────────────────────────────────

@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.update
  */
 internal val OFFERED_THEMES = setOf(
     com.kingzcheung.xime.ui.theme.TransparentGlassTheme.ID,
+    com.kingzcheung.xime.ui.theme.IosSolidTheme.ID,
     com.kingzcheung.xime.ui.theme.PureBlackTheme.ID,
     com.kingzcheung.xime.ui.theme.DynamicThemes.THEME_ID,
     "lavender_purple",

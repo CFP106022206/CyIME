@@ -17,6 +17,8 @@ data class KeyboardPalette(
      * 键盘上看到的却是深灰渐变，盖在键盘上的实心面板用这个才和键盘底一致。图片主题没有可取的颜色，仍是 [background]。
      */
     val surface: Color = background,
+    /** 回车键面是发送、搜索、前往、完成时的底色；null 时和普通回车一样（见 [KeyboardColorScheme.enterActionKeyLight]）。 */
+    val enterAction: Color? = null,
 )
 
 fun resolveKeyboardPalette(themeId: String, dark: Boolean): KeyboardPalette {
@@ -39,6 +41,7 @@ fun resolveKeyboardPalette(themeId: String, dark: Boolean): KeyboardPalette {
         selectedText = KeyboardThemes.getCandidateSelectedTextColorOverride(themeId, dark)
             ?: KeyboardThemes.getCandidateSelectedTextColor(themeId, dark),
         surface = visibleBackground(KeyboardThemes.getRenderingScheme(themeId).keyboardBackground, dark) ?: background,
+        enterAction = KeyboardThemes.getEnterActionKeyColor(themeId, dark),
     )
 }
 
@@ -177,5 +180,34 @@ object TransparentGlassTheme {
         specialKeyDark = functionDark, enterKeyDark = functionDark,
         keyboardBackground = com.kingzcheung.xime.settings.BackgroundConfig(
             type = "gradient", angle = 135, colors = fixedBackground(false), colorsDark = fixedBackground(true)),
+    )
+}
+
+/**
+ * iOS 纯色：不带渐变的中性底，配合「玻璃效果」就是 iOS 那种只看到模糊、看不出颜色的键盘。
+ * 深色下字母键比底色浅、功能键暗一档（玻璃下功能键按 FrostedKeyColors 减半透明）；「iOS 渐变」在玻璃下是近黑键。
+ * 开玻璃效果时这些灰键照旧跟随「按键不透明度」；动作回车（发送、搜索、前往、完成）是 iOS 蓝，比其他键更不透明（[enterActionKeyOpacity]）。
+ */
+object IosSolidTheme {
+    const val ID = "ios_solid"
+    private val bgLight = Color(0xFFD1D3D9)
+    private val bgDark = Color(0xFF2B2B2B)
+    private val functionLight = Color(0xFFACB1BA)
+    private val functionDark = Color(0xFF464646)
+
+    fun create() = PureBlackTheme.create().copy(
+        id = ID, name = "iOS 纯色",
+        keyboardBgLight = bgLight, keyboardBgDark = bgDark,
+        candidateBarBgLight = bgLight, candidateBarBgDark = bgDark,
+        surfaceLight = bgLight, surfaceDark = bgDark,
+        keyBgLight = Color.White, keyBgDark = Color(0xFF6B6B6B),
+        specialKeyLight = functionLight, specialKeyDark = functionDark,
+        enterKeyLight = functionLight, enterKeyDark = functionDark,
+        keyTextColorLight = Color.Black, keyTextColorDark = Color.White,
+        specialKeyTextColorLight = Color.Black, specialKeyTextColorDark = Color.White,
+        candidateTextColorLight = Color.Black, candidateTextColorDark = Color.White,
+        candidateSelectedTextColorLight = Color.Black, candidateSelectedTextColorDark = Color.White,
+        primaryContainerDark = functionDark, dividerColorDark = functionDark,
+        enterActionKeyLight = Color(0xFF007AFF), enterActionKeyDark = Color(0xFF0A84FF),
     )
 }
