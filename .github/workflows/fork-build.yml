@@ -88,9 +88,21 @@ jobs:
           --init-script .github/fork/mod.init.gradle
           -Pandroid.injected.build.abi=arm64-v8a
 
+      # 带 android.injected.build.abi 时 APK 可能在 intermediates/apk 而不是 outputs/apk，两处都找；
+      # 并打印签名证书，SHA-256 应为 A6:F5:00:5D…（CyIME-signing/cert.pem）。
+      - name: Collect and verify APK
+        run: |
+          mkdir -p dist
+          find app/build -name '*.apk' -path '*release*' ! -name '*unsigned*' ! -path '*androidTest*' -print -exec cp {} dist/ \;
+          ls -la dist
+          test -n "$(ls dist/*.apk 2>/dev/null)" || { echo "::error::没找到 APK"; find app/build -name '*.apk'; exit 1; }
+          APKSIGNER=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)apksigner
+          for apk in dist/*.apk; do "$APKSIGNER" verify --print-certs "$apk" | grep -E "Signer #1 certificate (DN|SHA-256)"; done
+
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
           name: cyime-mod-${{ github.sha }}
-          path: app/build/outputs/apk/**/*.apk
+          path: dist/*.apk
+          if-no-files-found: error
           retention-days: 30
