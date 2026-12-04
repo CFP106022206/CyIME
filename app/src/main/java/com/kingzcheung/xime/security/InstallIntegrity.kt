@@ -25,6 +25,8 @@ object InstallIntegrity {
      */
     internal val OFFICIAL_CERTS: Set<String> = setOf(
         "e0d419cbfc7715e0be5bd98e7e5a26ab7d147a67b15d0961797197e6c76c05e2",
+        // fork（ios-look）：自己签的 .mod 包（CN=CyIME mod），不弹「非官方安装包」。
+        "a6f5005d9c90bdf03ef75785584b543c4bdd782a628b3717225c46e990f82ad6",
     )
 
     const val DOWNLOAD_URL = "https://github.com/Cyletix/CyIME/releases"
