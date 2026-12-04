@@ -276,7 +276,9 @@ fun CandidateBar(
     val panelOpacity = com.kingzcheung.xime.ui.theme.LocalSharedKeyboardBackdrop.current?.opacity
         ?: glassNormalized.backgroundOpacity
     // 浅色页亲手调过背景不透明度时，工具栏跟着键盘底色走，不再单独补厚（用户反馈 11-03）。
-    val stripBoost = if (glassEnabled && !glass.lightPanelCustom) glassStripBoostAlpha(panelOpacity, glassNormalized.keyOpacity) else 0f
+    // fork（ios-look）：工具栏这一条一律跟「背景不透明度」走，不按按键不透明度补厚——按键比背景厚时（深色玻璃常见）
+    // 这一条会比下面的键盘底深一截，而且拖「按键不透明度」时跟着变。
+    val stripBoost = 0f
     val stripGlass = if (stripBoost > 0f)
         glass.copy(backgroundOpacity = maxOf(panelOpacity, glassNormalized.keyOpacity)) else glass
     val textSurface = remember(stripGlass, themeSurface, themeKey, shadowRadius, visuals.textColor, visuals.selectedTextColor, visuals.accentColor) {
