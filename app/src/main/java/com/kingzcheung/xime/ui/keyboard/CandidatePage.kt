@@ -272,6 +272,8 @@ private fun CandidatePageContent(
             val rightWidth = qwerty?.let {
                 maxOf(maxWidth * it.enterFraction, it.deleteWidth(maxWidth.value).dp + it.deleteEndInsetDp.dp)
             } ?: if (t9) maxWidth * (NineGridFrame.ACTION / t9Total) else rightRailWidth
+            CompositionLocalProvider(LocalKeyCornerRadius provides
+                if (qwerty != null) letterKeyCorner(LocalKeyCornerRadius.current) else LocalKeyCornerRadius.current) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
@@ -529,6 +531,7 @@ private fun CandidatePageContent(
                         )
                     }
                 }
+            }
             }
 
         }

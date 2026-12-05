@@ -1,5 +1,14 @@
 package com.kingzcheung.xime.ui.keyboard
 
+import androidx.compose.ui.unit.Dp
+
+/**
+ * fork（ios-look）：26 键（及 14、17 键等字母键盘）键帽窄，和九键同样的圆角看着更圆；字母键盘按这个比例收小
+ * （xime.yaml 10dp → 8dp），九键、数字、笔画照旧。键帽、阴影和展开候选页两侧都用它，彼此对得上。
+ */
+internal const val LETTER_KEY_CORNER_SCALE = 0.8f
+internal fun letterKeyCorner(radius: Dp): Dp = radius * LETTER_KEY_CORNER_SCALE
+
 /**
  * 九键、笔画、数字键盘共用的骨架：左栏 | 主键区 | 右栏。
  * 键盘本身和「按键符号」编辑页的布局示意都从这里取宽高比例，改了这里两边一起变，编辑页画出的位置和键盘对得上。

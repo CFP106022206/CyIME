@@ -356,7 +356,7 @@ fun KeyboardLayout(
     val kbKey = KeysConfigHelper.getKeyboardKeyConfig()
     val shadowEnabled = kbShadow.enabled
     val shadowElevation = kbShadow.elevation.dp
-    val shadowShapeRadius = kbShadow.shapeRadius.dp
+    val shadowShapeRadius = letterKeyCorner(kbShadow.shapeRadius.dp)
     val schemaName = uiState.schemaName
     val enterKeyText = uiState.enterKeyText
     val isDarkTheme = uiState.isDarkTheme
@@ -622,7 +622,7 @@ fun KeyboardLayout(
         LocalShiftSlideTargets provides shiftSlideTargets,
         LocalLongPressMenuKeyboard provides longPressMenuKeyboard,
         LocalLetterGlide provides glideEnabled,
-        LocalKeyCornerRadius provides kbKey.cornerRadius.dp,
+        LocalKeyCornerRadius provides letterKeyCorner(kbKey.cornerRadius.dp),
         LocalEnterKeyColors provides KeyboardKeyColors(KeyboardThemes.getEnterKeyColor(uiState.themeId, uiState.isDarkTheme), specialKeyTextColor),
         LocalFunctionKeyColors provides KeyboardKeyColors(specialKeyBackgroundColor, specialKeyTextColor),
         LocalKeyVisualPadding provides PaddingValues(
