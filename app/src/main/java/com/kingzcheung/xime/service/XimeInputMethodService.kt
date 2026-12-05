@@ -627,6 +627,41 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         }
     }
 
+    /** fork（ios-look）：导航栏那条报来的模糊范围（合并前）和量它时的锚点。 */
+    private var navigationGlass: android.graphics.Rect? = null
+    private var navigationGlassOrigin: androidx.compose.ui.unit.IntOffset? = null
+
+    /** 导航栏那条报位置（每次排版都报）：位置或锚点变了才重算模糊。 */
+    private fun onNavigationGlassBounds(bounds: android.graphics.Rect?) {
+        val next = bounds?.takeIf { !it.isEmpty }?.let { android.graphics.Rect(it) }
+        val origin = glassAnchorOrigin()
+        if (next == navigationGlass && origin == navigationGlassOrigin) return
+        navigationGlass = next
+        navigationGlassOrigin = origin
+        updateKeyboardGlass()
+    }
+
+    /**
+     * fork（ios-look）：卡片和底下导航栏那条原来各开一个模糊窗口，各糊各的，后面的应用亮暗不一时交界处有一道分层。
+     * 卡片铺满窗口宽、导航栏那条紧贴在下面且一样宽时，把卡片那块往下伸到导航栏底，只留一个模糊窗口。
+     * 系统的窗口模糊四角只能同一个圆角，合起来后屏幕最底下两个角也是 16dp 圆角；铺满屏宽时这两个角在屏幕本身的圆角里，看不出来。
+     * 卡片比屏幕窄时底角会露出来，照旧分两块。返回 null 表示不合并。
+     */
+    private fun mergedWithNavigationGlass(card: android.graphics.Rect?, origin: androidx.compose.ui.unit.IntOffset?): android.graphics.Rect? {
+        val reported = navigationGlass ?: return null
+        if (card == null || uiState.value.isFloatingMode) return null
+        val windowWidth = window.window?.decorView?.width ?: return null
+        if (windowWidth <= 0 || card.left > 1 || card.right < windowWidth - 1) return null
+        // 两块各在自己量的时候的锚点下；换到卡片的锚点下再比。
+        val navOrigin = navigationGlassOrigin
+        val nav = android.graphics.Rect(reported).apply {
+            if (origin != null && navOrigin != null) offset(origin.x - navOrigin.x, origin.y - navOrigin.y)
+        }
+        if (nav.left > card.left + 1 || nav.right < card.right - 1) return null
+        if (nav.top > card.bottom + 2 || nav.bottom <= card.bottom) return null
+        return android.graphics.Rect(card.left, card.top, card.right, nav.bottom)
+    }
+
     /** 分体时模糊分三块：上方工具栏整宽，左右两半各一块，中缝保持清晰。 */
     private fun updateKeyboardGlass() {
         val handwriting = uiState.value.handwritingExpanded
@@ -634,13 +669,17 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // 拖悬浮条、柔化顶边切换等一调到这里就把它放回来，键盘容器在窗口里的位置又变了，整块模糊挪到屏幕最上面，
         // 糊住 App 上半截（用户 11-22 手机截图：开了语音浮窗后上面一大块变模糊）。
         val keyboardOffScreen = uiState.value.voiceCollapsed || uiState.value.isCompact
-        val card = withFilledSides(when {
+        val filledCard = withFilledSides(when {
             keyboardOffScreen -> null
             handwriting -> handwritingGlassControls
             else -> keyboardGlassCard
         })
         // All pieces below come from the card's measurement, so they share its anchor origin.
         val origin = if (handwriting) handwritingGlassControlsOrigin else keyboardGlassCardOrigin
+        // fork（ios-look）：底下导航栏那条并进卡片这块一起模糊，见 mergedWithNavigationGlass。
+        val merged = mergedWithNavigationGlass(filledCard, origin)
+        updateGlassSurface("navigation", if (merged != null) null else navigationGlass, navigationGlassOrigin)
+        val card = merged ?: filledCard
         val hole = card?.let { splitKeyboardGap.hole(it.bottom.toFloat()) }
         if (card == null || hole == null) {
             updateTopGlass(card, origin)
@@ -2361,6 +2400,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                         else -> "fixed"
                     })
                     if (state.isCompact || state.voiceCollapsed || state.isFloatingMode || roundedKeyboardBottom) {
+                        if (navigationGlass != null) onNavigationGlassBounds(null) // fork（ios-look）：卡片那块不再往下伸
                         updateGlassSurface("navigation", null)
                     }
                     updateGlassTopFeather(glassTopFeather)
@@ -2848,7 +2888,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                 height = activeBottomDp.dp,
                                 card = stripCard(),
                                 followCard = !filledSides,
-                                onBounds = { updateGlassSurface("navigation", it) },
+                                onBounds = { onNavigationGlassBounds(it) }, // fork（ios-look）：能并进卡片那块就并
                                 surface = Modifier
                                     .graphicsLayer { alpha = keyboardLayerOpacity }
                                     .keyboardBackgroundBelowCard(rootTheme.keyboardBackground, isDark, keyboardBgColor,
