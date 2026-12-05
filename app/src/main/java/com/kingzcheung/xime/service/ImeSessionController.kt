@@ -618,6 +618,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         if (!RimeEngine.isInitialized()) return false
         val prefs = SettingsPreferences.getPrefsPublic(service)
         val traditional = prefs.getBoolean(KeyboardInputPreferences.TRADITIONAL_OUTPUT_KEY, false)
+        // fork（#698）：繁体输出时九键学词按简体记；仓颉码表本身是繁体，不转。
+        service.rimeEngine.learnAsSimplified = traditional && scheme != InputScheme.CANGJIE
         // 日语长音键：默认 L 键就是 ー；选了单独的 ー 键时 L 是字母 l。翻译器读选项，显示与退格读同一个值。
         val lLetter = !com.kingzcheung.xime.ui.keyboard.JapaneseLongVowelKey.fromName(
             prefs.getString(KeyboardInputPreferences.JAPANESE_LONG_VOWEL_KEY, null)).lIsLongVowel

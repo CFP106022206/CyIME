@@ -1425,7 +1425,7 @@ class RimeEngine {
         if (!isInitialized) return false
         return tryMutating(false) {
             if (!nativeHasSession() && !createSession()) return@tryMutating false
-            nativeT9SelectCandidate(pinyin, text, textLength)
+            nativeT9SelectCandidate(pinyin, text?.let(::learnedText), textLength)
         }
     }
 
@@ -1434,7 +1434,8 @@ class RimeEngine {
         if (!isInitialized || text.isEmpty() || pinyin.isEmpty()) return false
         return tryMutating(false) {
             if (!nativeHasSession() && !createSession()) return@tryMutating false
-            if (memorize) nativeT9Memorize(text, pinyin) else nativeT9Forget(text, pinyin)
+            val learned = learnedText(text)
+            if (memorize) nativeT9Memorize(learned, pinyin) else nativeT9Forget(learned, pinyin)
         }
     }
 
@@ -1447,8 +1448,17 @@ class RimeEngine {
 
     /** Learn exactly the selected native syllable codes; never infer them from display comments. */
     fun t9MemorizeSelection(text: String): Boolean = tryMutating(false) {
-        nativeT9Memorize(text, "")
+        nativeT9Memorize(learnedText(text), "")
     }
+
+    /**
+     * fork（ios-look，上游 #698）：开着「繁体输出」时为 true。方案词库是简体，繁体是 traditionalization 在显示时转的；
+     * 九键选词、学词却拿显示的繁体去对 Rime 的简体词条，对不上就把繁体原样记进用户词库，切回简体后「這裡」照样冒出来。
+     * 这里先转回简体再交给九键：对得上词条（连读音一起记），简繁共用一条学习记录，繁体时照样经 traditionalization 显示成繁体。
+     */
+    @Volatile var learnAsSimplified: Boolean = false
+
+    private fun learnedText(text: String): String = if (learnAsSimplified) toSimplified(text) else text
 
     /** 用户词典调频回滚（undo 联动）：撤销 right commit 段时调用，commits=-1。 */
     fun t9Forget(text: String, pinyin: String): Boolean = t9DictOp(text, pinyin, false)
