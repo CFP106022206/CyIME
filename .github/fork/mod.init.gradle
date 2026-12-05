@@ -1,11 +1,16 @@
 // fork（ios-look）专用，用 init script 而不是改 app/build.gradle.kts，跟上游同步时不会冲突。
-// - 包名加 .mod 后缀，和官方版同时安装。
+// - 包名加 .mod 后缀，和官方版同时安装；显示名 CyIME Mod、换图标（release 源集叠加层）。
 // - 只编 arm64-v8a：不能用 -Pandroid.injected.build.abi，那是 IDE 装机用的，产物会带 android:testOnly="true"，
 //   手机安装器报「软件包似乎无效」。这里在 finalizeDsl（build.gradle.kts 读完、DSL 锁定前）改 ABI 列表与分包。
 allprojects { p ->
     p.pluginManager.withPlugin('com.android.application') {
         def android = p.extensions.getByName('android')
         android.defaultConfig.applicationIdSuffix = '.mod'
+        // 显示名 CyIME Mod 和桌面图标：release 源集叠一层资源和清单（.github/fork/release），上游的 res、清单都不改。
+        android.sourceSets.getByName('release') { set ->
+            set.res.srcDir(new File(p.rootDir, '.github/fork/release/res'))
+            set.manifest.srcFile(new File(p.rootDir, '.github/fork/release/AndroidManifest.xml'))
+        }
         p.extensions.getByName('androidComponents').finalizeDsl { ext ->
             // 分包开着时 ndk.abiFilters 里不能再列 ABI（AGP 报 Conflicting configuration），清空后原生库按分包的 ABI 编。
             ext.defaultConfig.ndk.abiFilters.clear()

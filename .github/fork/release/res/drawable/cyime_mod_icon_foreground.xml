@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- fork（ios-look）：CyIME Mod 图标，按用户草图重绘（.github/fork/release，只进 fork 的 release 包）。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="1881" android:viewportHeight="1881">
+    <!-- ribbon_ul -->
+    <path android:pathData="M 613.5,731.5 L 913.5,731.5 Q 941.5,731.5 958.5,714.5 L 1143.5,529.5 Q 1155.5,517.5 1138.5,517.5 L 743.5,517.5 Q 718.5,517.5 701.5,534.5 L 518.5,717.5 Q 483.5,753.5 503.5,783.5 Q 513.5,799.5 527.5,805.5 Q 535.5,807.5 534.5,795.5 Q 531.5,765.5 551.5,746.5 Q 569.5,731.5 613.5,731.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="543.5" android:startY="643.5" android:endX="953.5" android:endY="643.5">
+                <item android:offset="0" android:color="#FF3BF2D0" />
+                <item android:offset="0.45" android:color="#FF1FD8B6" />
+                <item android:offset="1" android:color="#FF03201E" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- ribbon_lr -->
+    <path android:pathData="M 1219.5,1149.5 L 919.5,1149.5 Q 891.5,1149.5 874.5,1166.5 L 701.5,1339.5 Q 689.5,1351.5 706.5,1351.5 L 1073.5,1351.5 Q 1098.5,1351.5 1115.5,1334.5 L 1298.5,1151.5 Q 1325.5,1121.5 1309.5,1099.5 Q 1299.5,1085.5 1286.5,1083.5 Q 1277.5,1083.5 1278.5,1095.5 Q 1277.5,1119.5 1259.5,1135.5 Q 1243.5,1149.5 1219.5,1149.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="903.5" android:startY="1243.5" android:endX="1313.5" android:endY="1243.5">
+                <item android:offset="0" android:color="#FF03201E" />
+                <item android:offset="0.55" android:color="#FF19D6B3" />
+                <item android:offset="1" android:color="#FF4AF5D6" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- ribbon_ll -->
+    <path android:pathData="M 463.5,1003.5 L 675.5,1003.5 L 675.5,1271.5 Q 675.5,1329.5 631.5,1316.5 Q 613.5,1309.5 601.5,1297.5 L 433.5,1133.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="543.5" android:startY="1073.5" android:endX="673.5" android:endY="1293.5">
+                <item android:offset="0" android:color="#FF02201D" />
+                <item android:offset="0.5" android:color="#FF0BAE95" />
+                <item android:offset="1" android:color="#FF16DDB8" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- para_r -->
+    <path android:pathData="M 1185.4,714.4 L 1393.7,922.7 Q 1425.5,954.5 1425.5,999.5 L 1425.5,1135.5 Q 1425.5,1190.5 1386.6,1151.6 L 1178.3,943.3 Q 1146.5,911.5 1146.5,866.5 L 1146.5,730.5 Q 1146.5,675.5 1185.4,714.4 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="1173.5" android:startY="713.5" android:endX="1403.5" android:endY="1153.5">
+                <item android:offset="0" android:color="#FF36F4D2" />
+                <item android:offset="0.6" android:color="#FF0FCFAE" />
+                <item android:offset="1" android:color="#FF1AE3BF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- tri_top -->
+    <path android:pathData="M 800.5,461.5 L 1135.5,461.5 Q 1185.5,461.5 1159.3,504.1 L 1030.4,713.1 Q 1010.5,745.5 985.3,717.1 L 786.4,492.9 Q 758.5,461.5 800.5,461.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="1153.5" android:startY="473.5" android:endX="913.5" android:endY="733.5">
+                <item android:offset="0" android:color="#FFE9FFFA" />
+                <item android:offset="0.5" android:color="#FFB5F6E8" />
+                <item android:offset="1" android:color="#FF8AEBD7" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- tri_left -->
+    <path android:pathData="M 446.8,819.7 L 647.1,982.1 Q 673.5,1003.5 649.1,1027.1 L 511.1,1160.6 Q 489.5,1181.5 468.0,1160.6 L 449.5,1142.5 Q 409.5,1103.5 409.5,1033.5 L 409.5,837.5 Q 409.5,789.5 446.8,819.7 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="423.5" android:startY="833.5" android:endX="643.5" android:endY="1133.5">
+                <item android:offset="0" android:color="#FFE6FFF9" />
+                <item android:offset="0.55" android:color="#FFA7F4E4" />
+                <item android:offset="1" android:color="#FF6FE4CD" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- tri_bottom -->
+    <path android:pathData="M 863.8,1164.7 L 1046.1,1384.1 Q 1075.5,1419.5 1029.5,1419.5 L 695.5,1419.5 Q 653.5,1419.5 676.5,1384.4 L 818.7,1167.3 Q 839.5,1135.5 863.8,1164.7 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="693.5" android:startY="1403.5" android:endX="1053.5" android:endY="1293.5">
+                <item android:offset="0" android:color="#FFEEFFFB" />
+                <item android:offset="0.5" android:color="#FFA9F3E3" />
+                <item android:offset="1" android:color="#FF5FE0C7" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

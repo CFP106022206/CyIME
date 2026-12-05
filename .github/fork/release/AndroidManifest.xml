@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- fork（ios-look）release 叠加层：系统设置键盘列表里的名字改成 CyIME Mod（上游写的是字面量 CyIME）。
+     由 .github/fork/mod.init.gradle 挂到 release 源集，上游文件不改。 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <service
+            android:name="com.kingzcheung.xime.service.XimeInputMethodService"
+            android:label="CyIME Mod"
+            tools:replace="android:label" />
+    </application>
+</manifest>

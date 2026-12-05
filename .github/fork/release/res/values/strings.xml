@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- fork（ios-look）：桌面上显示的名字，和官方版 CyIME 分开。只进 fork 的 release 包。 -->
+<resources>
+    <string name="app_name" translatable="false">CyIME Mod</string>
+</resources>

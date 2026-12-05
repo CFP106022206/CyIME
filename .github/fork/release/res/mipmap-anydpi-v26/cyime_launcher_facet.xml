@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- fork（ios-look）：盖掉上游的默认桌面图标（原版、晶面两个选项都用它），换成 CyIME Mod 图标。只进 fork 的 release 包。 -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/cyime_mod_icon_background" />
+    <foreground android:drawable="@drawable/cyime_mod_icon_foreground" />
+    <monochrome android:drawable="@drawable/cyime_mod_icon_monochrome" />
+</adaptive-icon>
