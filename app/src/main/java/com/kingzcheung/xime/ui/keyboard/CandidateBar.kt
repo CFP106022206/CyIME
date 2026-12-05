@@ -807,6 +807,9 @@ fun CandidateBar(
                     overscrollEffect = null,
                 ) {
                     itemsIndexed(displayCandidates, key = { index, _ -> index }) { index, candidate ->
+                        // fork（ios-look）：九键的第一个候选不淡入（CandidateFade.kt）。
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            LocalCandidateFadeOff provides (index == 0 && LocalCandidateFadeSkipsFirst.current)) {
                         CandidateItem(
                             text = candidate,
                             index = index,
@@ -836,6 +839,7 @@ fun CandidateBar(
                                 4.dp, candidateTextSize.sp) else Modifier,
                             horizontalPadding = candidateItemPadding,
                         )
+                        }
                     }
 
                     // 仅当左侧存在打字候选时才需要分隔线；纯联想态（无打字候选）下

@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.ResolvedTextDirection
  * 每个候选位置记着上一次的字。字变了，只有和上次不同的那一截淡入：hel → hell 只淡 l，
  * 你 → 你好 只淡 好，原来就在的字不动，连续打字不闪。整个换成别的词时整个淡入；删字变短时不动。
  * 选中框底色不淡。滑动候选栏时新露出来的词不淡（见 [LocalCandidateListChangedAt]）。
+ * 九键的第一个候选不淡（见 [LocalCandidateFadeSkipsFirst]）。
  * 只在绘制时改透明度，不重组、不重排。关掉改 [FORK_CANDIDATE_FADE]。
  */
 internal const val FORK_CANDIDATE_FADE = true
@@ -31,6 +32,12 @@ private const val CANDIDATE_FADE_FROM = 0.2f
 private const val CANDIDATE_FADE_MS = 180
 /** 候选换了以后这么久才第一次画出来的，算滑动露出来的，不淡。 */
 private const val CANDIDATE_SCROLL_GRACE_MS = 300L
+
+/** 九键时为 true：候选栏第一个候选不淡入（九键打字时首选几乎每键都变，淡入看着一直在闪）。由键盘按布局提供。 */
+internal val LocalCandidateFadeSkipsFirst = staticCompositionLocalOf { false }
+
+/** 为 true 时这个候选不淡入；候选栏在九键的第一个候选上提供。 */
+internal val LocalCandidateFadeOff = staticCompositionLocalOf { false }
 
 /** 候选栏的候选上次变的时间（[SystemClock.uptimeMillis]）；候选栏以外用到候选的地方是 null，照常淡入。 */
 internal val LocalCandidateListChangedAt = staticCompositionLocalOf<Long?> { null }
@@ -44,7 +51,7 @@ internal class CandidateFade(
 /** 一段候选文字（主字或注释）的淡入；[text] 是这一段要画的字。 */
 @Composable
 internal fun rememberCandidateFade(text: String): CandidateFade? {
-    if (!FORK_CANDIDATE_FADE) return null
+    if (!FORK_CANDIDATE_FADE || LocalCandidateFadeOff.current) return null
     val last = remember { arrayOfNulls<String>(1) }
     val changedAt = LocalCandidateListChangedAt.current
     val fade = remember(text) {
