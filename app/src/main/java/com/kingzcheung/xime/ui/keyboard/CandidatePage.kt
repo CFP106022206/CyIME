@@ -261,13 +261,15 @@ private fun CandidatePageContent(
             val qwerty = state.qwertyGeometry
             val matchKeyboard = t9 || qwerty != null
             val compactRail = matchKeyboard || isLandscape || maxHeight < 226.dp
+            // 九键两栏按 NineGridFrame 的比例，和下面键盘的左栏、右栏一样宽（原来写死 0.8 / 5）。
+            val t9Total = NineGridFrame.SIDE + NineGridFrame.MAIN + NineGridFrame.ACTION
             val leftWidth = qwerty?.let { maxWidth * it.modeFraction }
-                ?: if (t9) maxWidth * (0.8f / 5f) else leftRailWidth
+                ?: if (t9) maxWidth * (NineGridFrame.SIDE / t9Total) else leftRailWidth
             val deleteWidth = qwerty?.deleteWidth(maxWidth.value)?.dp
             val enterWidth = qwerty?.let { maxWidth * it.enterFraction }
             val rightWidth = qwerty?.let {
                 maxOf(maxWidth * it.enterFraction, it.deleteWidth(maxWidth.value).dp + it.deleteEndInsetDp.dp)
-            } ?: if (t9) maxWidth * (0.8f / 5f) else rightRailWidth
+            } ?: if (t9) maxWidth * (NineGridFrame.ACTION / t9Total) else rightRailWidth
             Row(
                 modifier = Modifier
                     .fillMaxSize()
