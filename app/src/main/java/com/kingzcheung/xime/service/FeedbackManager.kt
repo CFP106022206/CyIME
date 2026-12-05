@@ -413,6 +413,10 @@ class FeedbackManager(private val context: Context) {
             if (view.performHapticFeedback(hfc, systemHapticFlags())) return
             // 系统没接（返回 false：厂商没映射这种触感、视图已脱离窗口等）时往下自己震，不让这一下没反馈。
         }
+        if (custom && FORK_PREDEFINED_TICK && AndroidPlatform.hapticQuery && vibrator.hasVibrator()) {
+            vibrateTouch(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
+            return
+        }
         // 线性马达优先：按下和长按是满强度 click，抬起/光标是稍轻的 tick；
         // 时长由马达决定，振幅设置只调强弱。三星上系统默认时不再交给 KEYBOARD_TAP（偏重）。
         val primitive = if (light) VibrationEffect.Composition.PRIMITIVE_TICK else VibrationEffect.Composition.PRIMITIVE_CLICK
@@ -534,6 +538,13 @@ class FeedbackManager(private val context: Context) {
         vibrator.vibrate(VibrationEffect.createOneShot(duration, amplitude))
     }
 }
+
+/**
+ * fork（ios-look）：「启用」振动时按键、抬起、光标、长按一律用系统预设的轻点（EFFECT_TICK）。
+ * 小米 17（HyperOS，Android 16）实测（12-06）：点击原语、短脉冲按 20% / 100% 振幅都分不出强弱，系统不理应用给的强度；
+ * 手感只随发法变：原语 click 是原来的手感，短脉冲发闷，预设 tick 最轻最干脆（用户选它）。振幅、时长滑条因此不起作用。
+ */
+internal const val FORK_PREDEFINED_TICK = true
 
 /** A clipboard record chosen within this long after a physical key press was chosen by that key. */
 internal const val HARDWARE_PICK_WINDOW_MS = 400L
