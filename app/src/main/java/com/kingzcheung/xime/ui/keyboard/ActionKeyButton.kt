@@ -8,6 +8,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.NavigateNext
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -43,6 +44,7 @@ fun ActionKeyButton(
         action != null -> action
         else -> LocalEnterKeyColors.current
     }
+    EnterActionGlass(action != null) {
     IconKeyButton(icon = rememberVectorPainter(icon), onClick = onClick,
         backgroundColor = enter?.background ?: backgroundColor, iconColor = enter?.foreground ?: textColor, modifier = modifier,
         onPress = onPress, onRelease = onRelease, contentDescription = text,
@@ -52,6 +54,7 @@ fun ActionKeyButton(
         // 键缝动效：删除往里收；其余都是回车（发送、搜索、完成……），点一下整排往上扫。
         gapLight = if (text == "删除") GapLightKind.PULL else GapLightKind.SWEEP,
         onLongClick = onLongClick)
+    }
 }
 
 /** 回车键面上算「动作」的几个字（iOS 上这些时候回车是蓝的）；换行、下一项不算。 */
@@ -65,12 +68,35 @@ internal val LocalEnterComposing = androidx.compose.runtime.staticCompositionLoc
 
 /**
  * 主题给了动作回车色（iOS 纯色）、键面是 [ENTER_ACTION_LABELS] 且没在打字时，回车用它、白字；否则 null（照旧用回车色）。
- * 普通回车和九键「0 并入回车」的合并键共用。玻璃下和其他键同样跟「按键不透明度」。
+ * 普通回车和九键「0 并入回车」的合并键共用。玻璃下比其他键实一些，见 [enterActionKeyOpacity]。
  */
 @Composable
 internal fun enterActionColors(text: String): KeyboardKeyColors? {
     if (text !in ENTER_ACTION_LABELS || LocalEnterComposing.current?.value == true) return null
     return com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current?.enterAction?.let { KeyboardKeyColors(it, Color.White) }
+}
+
+/**
+ * 蓝色动作回车在玻璃下的不透明度：只保留按键「透明部分」的 [ENTER_ACTION_CLEARNESS]，
+ * 即 1 - (1 - 按键不透明度) × 0.4。按键 20% → 68%，50% → 80%，80% → 92%，100% → 100%：仍随滑条变，比灰键实，透一些后面的颜色。
+ * 只有变蓝时才这样；打字时变灰的回车和其他键一样透。
+ */
+internal const val ENTER_ACTION_CLEARNESS = 0.4f
+
+internal fun enterActionKeyOpacity(keyOpacity: Float): Float {
+    val opacity = keyOpacity.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0.2f
+    return 1f - (1f - opacity) * ENTER_ACTION_CLEARNESS
+}
+
+/** [action] 时把里面的键的玻璃不透明度换成 [enterActionKeyOpacity]（蓝色本身在玻璃下不变色，只是更透或更实）。 */
+@Composable
+internal fun EnterActionGlass(action: Boolean, content: @Composable () -> Unit) {
+    val preferences = LocalKeyboardInputPreferences.current
+    val glass = preferences.frostedGlass
+    CompositionLocalProvider(LocalKeyboardInputPreferences provides
+        if (action && glass.enabled)
+            preferences.copy(frostedGlass = glass.copy(keyOpacity = enterActionKeyOpacity(glass.keyOpacity))) else preferences,
+        content = content)
 }
 
 /**
