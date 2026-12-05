@@ -198,6 +198,16 @@ object IosSolidTheme {
     private val functionLight = Color(0xFFC6CAD1)
     private val functionDark = Color(0xFF5C5C5C)
     private val keyDark = Color(0xFF6B6B6B)
+    /** 九键最左列：比功能键再深一档的第三个颜色（用户 12-05 想试试）。浅色要深到白色玻璃功能键加深 1.5 倍后仍更深。 */
+    private val railLight = Color(0xFFA0A6B0)
+    private val railDark = Color(0xFF4A4A4A)
+
+    /** 九键最左列（面板和 !@#）的颜色：iOS 纯色的功能键色换成 [railLight] / [railDark]；其他主题原样返回。 */
+    fun t9RailColor(function: Color): Color = when (function) {
+        functionLight -> railLight
+        functionDark -> railDark
+        else -> function
+    }
 
     /**
      * 玻璃下的深色键底，做法同「iOS 渐变」：键帽色按 1/按键不透明度提亮，#6B6B6B 一提就成纯白，
@@ -208,11 +218,12 @@ object IosSolidTheme {
     internal fun glassKeyBase(color: Color): Color = when (color) {
         keyDark -> Color(0xFF404040)
         functionDark -> Color(0xFF303030)
+        railDark -> Color(0xFF232323)
         else -> color
     }
 
     /** 玻璃下功能键和字母键一样厚（不按 GLASS_FUNCTION_KEY_SCALE 减半），只靠更暗一点的底分开。 */
-    internal fun isGlassFunctionKey(color: Color): Boolean = color == functionDark
+    internal fun isGlassFunctionKey(color: Color): Boolean = color == functionDark || color == railDark
 
     fun create() = PureBlackTheme.create().copy(
         id = ID, name = "iOS 纯色",

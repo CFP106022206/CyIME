@@ -519,6 +519,8 @@ private fun T9KeyboardContent(
         horizontalArrangement = Arrangement.spacedBy(0.dp)
     ) {
         // ── 第1列：左侧候选区（拼音候选项） ──
+        // fork（ios-look）：整列（面板和 !@#）用比功能键再深一档的颜色（iOS 纯色；其他主题就是功能键色）。
+        val railColor = com.kingzcheung.xime.ui.theme.IosSolidTheme.t9RailColor(specialKeyBackgroundColor)
         Column(
             modifier = Modifier
                 .fillMaxHeight()
@@ -534,8 +536,8 @@ private fun T9KeyboardContent(
                     .then(keyGapLightSource(GapLightKind.NONE))
                     .then(candidateShadowModifier)
                     .clip(RoundedCornerShape(LocalKeyCornerRadius.current))
-                    // fork（ios-look）：左栏和功能键同色（同 iOS 九宫格），不再和字母键一样。
-                    .background(frostedKeyColor(specialKeyBackgroundColor, keyTextColor, frostedGlass))
+                    // fork（ios-look）：左栏不再和字母键一样，见 railColor。
+                    .background(frostedKeyColor(railColor, keyTextColor, frostedGlass))
             ) {
                 val showCandidates = controller.leftPanelState != T9InputController.LeftPanelState.IDLE
                 // 左栏只关心高亮候选的第一个音节：只读这一项，候选换了但音节没变（多数按键）时左栏不跟着重组。
@@ -594,7 +596,7 @@ private fun T9KeyboardContent(
                             },
                             onPress = { onKeyPressDown?.invoke(item) },
                             textColor = keyTextColor,
-                            backgroundColor = specialKeyBackgroundColor,
+                            backgroundColor = railColor,
                             accentColor = accentColor,
                             // 读音和候选字一样大，每个各自缩到放得下；符号列表小一号。
                             fontSize = (if (option != null) metrics.pinyinFontSizeSp else candidateFontSize).sp,
@@ -607,7 +609,7 @@ private fun T9KeyboardContent(
                         )
                     }
                     if (!showCandidates) item(key = "edit") {
-                        SideRailEditItem(SideSymbolTarget.T9, keyTextColor, specialKeyBackgroundColor,
+                        SideRailEditItem(SideSymbolTarget.T9, keyTextColor, railColor,
                             iconSize = (candidateFontSize * 1.1f).dp, onPress = { onKeyPressDown?.invoke("edit") },
                             modifier = Modifier.fillMaxWidth().height(metrics.rowHeightDp.dp).testTag("t9-side-symbols-edit"))
                     }
@@ -616,7 +618,7 @@ private fun T9KeyboardContent(
 
             KeyboardModeKey(
                 slot = 1, onKeyPress = onKeyPress,
-                backgroundColor = specialKeyBackgroundColor, textColor = specialKeyTextColor,
+                backgroundColor = railColor, textColor = specialKeyTextColor,
                 modifier = Modifier.fillMaxWidth().weight(1f), onKeyPressDown = onKeyPressDown,
                 shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
                 ctrlTargets = ctrlTargets, onCtrlShortcut = onCtrlShortcut,
