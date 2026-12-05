@@ -36,7 +36,7 @@ fun ActionKeyButton(
     /** 长按做的事；为空时长按照旧算点一下。 */
     onLongClick: (() -> Unit)? = null,
 ) {
-    val icon = actionKeyIcon(text)
+    val icon = enterKeyIcon(text)
     val action = if (text == "删除") null else enterActionColors(text)
     val enter = when {
         text == "删除" -> LocalFunctionKeyColors.current
@@ -73,14 +73,20 @@ internal fun enterActionColors(text: String): KeyboardKeyColors? {
     return com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current?.enterAction?.let { KeyboardKeyColors(it, Color.White) }
 }
 
-/**
- * 有动作回车色的主题里，键面是 [ENTER_ACTION_LABELS] 时图标比其他功能键大一些（基准 20dp → 26dp，再按键大小缩放）。
- * 只看键面不看打字：打字时回车变灰，但图标大小不跟着跳。
- */
+/** 蓝色动作回车的图标比其他功能键图标大一些（基准 20dp → 26dp，再按键大小缩放）；打字时回车变灰、换回车图标，照常大小。 */
 @Composable
 internal fun enterActionIconSize(text: String): Dp =
-    if (text in ENTER_ACTION_LABELS && com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current?.enterAction != null) 26.dp
-    else KeyboardKeyMetrics.FunctionIconSize
+    if (enterActionColors(text) != null) 26.dp else KeyboardKeyMetrics.FunctionIconSize
+
+/**
+ * 回车键的图标：有动作回车色的主题里，键面是 [ENTER_ACTION_LABELS] 但正在打字时，回车是把拼音、字母原样上屏，
+ * 画回车图标而不是放大镜、纸飞机（同 iOS）。无障碍说明仍是输入框的动作名。
+ */
+@Composable
+internal fun enterKeyIcon(text: String) =
+    if (text in ENTER_ACTION_LABELS && LocalEnterComposing.current?.value == true &&
+        com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current?.enterAction != null) Icons.AutoMirrored.Filled.KeyboardReturn
+    else actionKeyIcon(text)
 
 /**
  * 「回车发送」开着、键面写着发送时，长按回车换行（#169：短按发送，长按换行）。
