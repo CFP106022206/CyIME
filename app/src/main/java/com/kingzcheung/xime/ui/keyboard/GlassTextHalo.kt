@@ -32,11 +32,11 @@ internal data class GlassTextHalo(val color: Color, val alpha: Float)
 
 /**
  * 第一次模糊：把一个词的笔画连成一整块（中文笔画内空约 1-2dp）。
- * fork（ios-look）：上游 4dp / 8dp，浅色页面上白字周围的黑底太粗；先减到 2.5 / 4dp 仍嫌粗，再减到 1.5 / 2.5dp，外缘再收到 1.75dp，只贴着字薄薄一层。
+ * fork（ios-look）：上游 4dp / 8dp，浅色页面上白字周围的黑底太粗；先减到 2.5 / 4dp 仍嫌粗，再减到 1.5 / 2.5dp，外缘再收到 1.75dp；仍嫌宽，12-06 收到 1 / 1.25dp，只贴着字薄薄一层。
  */
-internal val GLASS_HALO_CORE_RADIUS = 1.5.dp
+internal val GLASS_HALO_CORE_RADIUS = 1.dp
 /** 第二次模糊：块的边缘柔和过渡，看起来像玻璃在字后面厚了一点，而不是字上描了边。 */
-internal val GLASS_HALO_SOFT_RADIUS = 1.75.dp
+internal val GLASS_HALO_SOFT_RADIUS = 1.25.dp
 
 /**
  * fork（ios-look）：黑晕的目标反差。4.5（正文线）时深色模式下白页上的黑底太深；3:1 是 WCAG 大字的线，
