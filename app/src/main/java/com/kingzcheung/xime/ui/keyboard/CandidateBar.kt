@@ -1470,6 +1470,7 @@ fun CandidateItem(
     val baseHeight = candidateItemHeight(fontSize)
     val grow = if (fit?.twoLines == true) 0.dp
         else (LocalCandidateRowHeight.current - 4.dp - baseHeight).coerceIn(0.dp, CANDIDATE_HIGHLIGHT_GROW)
+    val fade = rememberCandidateFade(text) // fork（ios-look）：换字时淡入，见 CandidateFade.kt
     Row(
         modifier = modifier
             .then(if (interactive) Modifier.onGloballyPositioned {
@@ -1497,7 +1498,7 @@ fun CandidateItem(
         Text(
             text = sentenceCandidateText(text, index, dragSelection, LocalSentenceCandidateHighlight.current, accentColor),
             modifier = (if (twoLineWidth != null) Modifier.width(with(LocalDensity.current) { twoLineWidth.toDp() })
-                else Modifier.candidateBaseline(textSize)).then(if (interactive && onSentenceSelection != null && text.isNotEmpty()) Modifier
+                else Modifier.candidateBaseline(textSize)).candidateFade(fade).then(if (interactive && onSentenceSelection != null && text.isNotEmpty()) Modifier
                 .magnifier(sourceCenter = { magnifierPosition })
                 .pointerInput(text) {
                 awaitEachGesture {
@@ -1562,6 +1563,7 @@ fun CandidateItem(
                     }
                     .size(with(LocalDensity.current) { learnedMarkSize(fontSize).toDp() })
                     .padding(with(LocalDensity.current) { (learnedMarkSize(fontSize) * 0.2f).toDp() })
+                    .candidateFade(fade)
                     .background(accentColor, androidx.compose.foundation.shape.CircleShape)
                     .testTag("candidate-learned:$index"),
             )
@@ -1573,7 +1575,7 @@ fun CandidateItem(
             Text(
                 text = if (correction.isNotEmpty()) correctionAnnotatedString(correction, commentColor, LocalCorrectionFullScheme.current)
                     else androidx.compose.ui.text.AnnotatedString(comment),
-                modifier = Modifier.candidateBaseline(fontSize),
+                modifier = Modifier.candidateBaseline(fontSize).candidateFade(fade),
                 color = commentColor,
                 fontSize = (fontSize.value * 11f / 19f).sp,
                 fontWeight = FontWeight.Normal,
