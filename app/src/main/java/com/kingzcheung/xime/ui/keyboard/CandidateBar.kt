@@ -1334,9 +1334,9 @@ internal fun preeditStripRowDp(prefs: KeyboardInputPreferences, available: Boole
 
 /**
  * fork（ios-look）：候选栏上面多留的一截键盘底色（真实 dp），借「整行」拼音那一行的加高走，键盘整体加高、按键不变。
- * 选中框离面板顶边约 8dp，和左边差不多；8dp 圆角 + 8dp 间距 = 面板顶上 16dp 圆角，两个圆角同心。
+ * 选中框离面板顶边约 6dp（多留的 3dp + 候选栏里本来的约 3dp）。8dp 才和面板顶上 16dp 圆角完全同心，但显得厚重，用户选 6dp。
  */
-internal const val CANDIDATE_BAR_TOP_EXTRA_DP = 5
+internal const val CANDIDATE_BAR_TOP_EXTRA_DP = 3
 
 /** 键盘留给「整行」拼音的高度（真实 dp）；只有键盘本身的主候选栏读到非 0，别处的候选栏照旧。 */
 internal val LocalPreeditStripRow = androidx.compose.runtime.staticCompositionLocalOf { 0.dp }
