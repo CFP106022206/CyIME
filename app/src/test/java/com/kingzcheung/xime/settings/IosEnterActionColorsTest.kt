@@ -26,6 +26,12 @@ class IosEnterActionColorsTest {
         assertEquals(Color(0xFF00FF00), IosEnterActionColors.color(dark = true))
     }
 
+    @Test fun `模板读出来就是默认值`() {
+        IosEnterActionColors.load(IosEnterActionColors.TEMPLATE)
+        assertEquals(Color(0xFF0066FF), IosEnterActionColors.color(dark = false))
+        assertEquals(Color(0xFF0088FF), IosEnterActionColors.color(dark = true))
+    }
+
     @Test fun `不加引号的井号是注释、空值和坏文件都不出错`() {
         IosEnterActionColors.load("keyboard:\n  colors:\n    ios_enter_action_color: #FF0000\n")
         assertNull(IosEnterActionColors.color(dark = false))

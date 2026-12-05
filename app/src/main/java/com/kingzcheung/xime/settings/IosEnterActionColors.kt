@@ -1,5 +1,7 @@
 package com.kingzcheung.xime.settings
 
+import android.content.Context
+import android.util.Log
 import androidx.compose.ui.graphics.Color
 import com.charleskorn.kaml.Yaml
 import com.charleskorn.kaml.YamlConfiguration
@@ -26,6 +28,28 @@ object IosEnterActionColors {
         private set
 
     fun color(dark: Boolean): Color? = if (dark) this.dark else light
+
+    /**
+     * 应用里没有「新建文件」：rime/ 下还没有 xime.custom.yaml 时放一份只写这两项（值同默认）的模板，
+     * 「Rime 配置文件(高级)」里就能直接打开改。已有就不动。只写 keyboard.colors 里上游不认的两项，别的配置不受影响。
+     */
+    fun ensureTemplate(context: Context) {
+        runCatching {
+            val file = java.io.File(SchemaManager.getRimeDir(context), KeysConfigHelper.XIME_CUSTOM_CONFIG_FILE)
+            if (file.exists()) return
+            file.parentFile?.mkdirs()
+            file.writeText(TEMPLATE)
+        }.onFailure { Log.w("IosEnterActionColors", "无法建立 xime.custom.yaml 模板", it) }
+    }
+
+    internal val TEMPLATE = """
+        |# CyIME 自定义配置（内置配置见 xime.yaml；这里写的项目覆盖它）。
+        |keyboard:
+        |  colors:
+        |    # 「iOS 纯色」主题蓝色回车：浅色、深色模式各一个，6 位颜色码，# 开头要加引号。
+        |    ios_enter_action_color: "#0066FF"
+        |    ios_enter_action_color_dark: "#0088FF"
+        |""".trimMargin()
 
     /** [customYaml] 是 xime.custom.yaml 全文；没有文件时两项都清空。 */
     fun load(customYaml: String?) {

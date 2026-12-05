@@ -1007,7 +1007,7 @@ object KeysConfigHelper {
             _keyGestureConfigEnBase = parsed?.second ?: emptyMap()
             // 键盘颜色（从原始 YAML 手动解析）
             keyboardColorsConfig = parseKeyboardColorsFromAssets(context)
-            IosEnterActionColors.load(readCustomText(context)) // fork（ios-look）
+            IosEnterActionColors.ensureTemplate(context); IosEnterActionColors.load(readCustomText(context)) // fork（ios-look）
             // 键盘阴影（从原始 YAML 手动解析）
             keyboardShadowConfig = parseKeyboardShadowFromAssets(context)
             // 键盘按键（从原始 YAML 手动解析）
