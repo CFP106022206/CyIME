@@ -341,7 +341,6 @@ fun KeyEffectSettingsContent(
                             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
                         )
                     }
-                    HapticProbeSection() // fork（ios-look）临时诊断：和 Gboard 比按键触感
                 })
             }
             item {

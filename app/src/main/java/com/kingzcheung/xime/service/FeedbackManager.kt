@@ -413,10 +413,6 @@ class FeedbackManager(private val context: Context) {
             if (view.performHapticFeedback(hfc, systemHapticFlags())) return
             // 系统没接（返回 false：厂商没映射这种触感、视图已脱离窗口等）时往下自己震，不让这一下没反馈。
         }
-        if (custom && FORK_PREDEFINED_TICK && AndroidPlatform.hapticQuery && vibrator.hasVibrator()) {
-            vibrateTouch(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
-            return
-        }
         // 线性马达优先：按下和长按是满强度 click，抬起/光标是稍轻的 tick；
         // 时长由马达决定，振幅设置只调强弱。三星上系统默认时不再交给 KEYBOARD_TAP（偏重）。
         val primitive = if (light) VibrationEffect.Composition.PRIMITIVE_TICK else VibrationEffect.Composition.PRIMITIVE_CLICK
@@ -488,7 +484,7 @@ class FeedbackManager(private val context: Context) {
         lastDeletePressUptime = nowUptime
         val customLong = if (hapticMode == HapticMode.Enabled) longPressDuration else 0L
         // fork（ios-look）：连删不再隔一阵震一下（哒哒哒），只有按下的那一下震（用户 12-06）。
-        if (repeat && FORK_PREDEFINED_TICK) return
+        if (repeat && FORK_HAPTIC_TWEAKS) return
         if (repeat && !deleteRepeatHapticDue(nowUptime, lastDeleteHapticUptime, deleteRepeatHapticGapMs(speed, customLong))) return
         lastDeleteHapticUptime = nowUptime
         hapticFeedback(view, type = type, deleteRepeat = repeat)
@@ -542,20 +538,20 @@ class FeedbackManager(private val context: Context) {
 }
 
 /**
- * fork（ios-look）：「启用」振动时按键、抬起、光标、长按一律用系统预设的轻点（EFFECT_TICK）。
- * 小米 17（HyperOS，Android 16）实测（12-06）：点击原语、短脉冲按 20% / 100% 振幅都分不出强弱，系统不理应用给的强度；
- * 手感只随发法变：原语 click 是原来的手感，短脉冲发闷，预设 tick 最轻最干脆（用户选它）。振幅、时长滑条因此不起作用。
+ * fork（ios-look）振动改动的总开关：长按用满强度点击原语（[performLongPressHaptic]），连删只震按下那一下。
+ * 按键本身照上游：「启用」+ 线性马达 = 满强度点击原语 click。小米 17（HyperOS，Android 16）实测（12-06，两轮测试）：
+ * 振幅调了分不出强弱（系统不理应用给的强度）；预设 tick、tick / low tick 原语、系统 KEYBOARD_TAP 等都不如 click 利落。
  */
-internal const val FORK_PREDEFINED_TICK = true
+internal const val FORK_HAPTIC_TWEAKS = true
 
 /**
- * fork（ios-look）：按键长按（含长按空格进光标模式）的那一下用满强度的点击原语，也就是改成预设 tick 以前「启用」的手感（用户 12-06）。
+ * fork（ios-look）：按键长按（含长按空格进光标模式）的那一下用满强度的点击原语，也就是「启用」按键同样的手感（用户 12-06）。
  * 上游这些地方直接调系统的 LONG_PRESS 触感，交给厂商映射；本机不支持点击原语、或这个视图关了触感时照旧交给系统。
  * 标成触摸反馈，系统触感关着时系统会拦下，和 LONG_PRESS 一样。
  */
 internal fun performLongPressHaptic(view: View) {
     if (!view.isHapticFeedbackEnabled) return
-    if (FORK_PREDEFINED_TICK && android.os.Build.VERSION.SDK_INT >= 33) {
+    if (FORK_HAPTIC_TWEAKS && android.os.Build.VERSION.SDK_INT >= 33) {
         val vibrator = (view.context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
         if (vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK)) {
             vibrator.vibrate(VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 1f).compose(),
