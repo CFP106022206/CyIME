@@ -193,7 +193,7 @@ internal fun PreeditEditorBar(
             val surfaceColor = floatingColor?.let { target ->
                 origin?.let { androidx.compose.ui.graphics.lerp(it.color, target, t) } ?: target }
             val rowSurface = if (surfaceColor == null) Modifier
-                else Modifier.clip(RoundedCornerShape(4.dp)).background(surfaceColor).glassTextHalo(halo)
+                else Modifier.clip(RoundedCornerShape(candidateHighlightCorner())).background(surfaceColor).glassTextHalo(halo)
             val placed = editorBounds.value.takeIf { !inline }
             Row(Modifier.width(lerp(startWidth, width, t)).height(lerp(startHeight, 44.dp, t)).testTag("preedit-editor")
                 .then(if (placed != null) Modifier.semantics { this[PreeditPopupBoundsKey] = placed } else Modifier)
@@ -235,7 +235,7 @@ internal fun PreeditEditorBar(
                                 }
                             })
                 }
-                Box(Modifier.alpha(t).padding(start = 4.dp).size(32.dp).clip(RoundedCornerShape(4.dp))
+                Box(Modifier.alpha(t).padding(start = 4.dp).size(32.dp).clip(RoundedCornerShape(candidateHighlightCorner()))
                     .then(if (floatingColor == null) Modifier.background(keyColor.copy(alpha = 0.62f)) else Modifier)
                     .clickable(onClick = onClose).testTag("preedit-editor-close"), contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.Close, "关闭拼音编辑", tint = iconColor, modifier = Modifier.size(24.dp))
@@ -275,4 +275,4 @@ internal object PreeditStyle {
 }
 
 internal fun Modifier.preeditSurface(color: Color): Modifier = heightIn(min = PreeditStyle.SurfaceHeight)
-    .clip(RoundedCornerShape(4.dp)).background(color.copy(alpha = color.alpha * 0.62f)).padding(horizontal = 8.dp)
+    .clip(RoundedCornerShape(candidateHighlightCorner())).background(color.copy(alpha = color.alpha * 0.62f)).padding(horizontal = 8.dp)

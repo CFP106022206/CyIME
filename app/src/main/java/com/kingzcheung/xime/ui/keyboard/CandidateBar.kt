@@ -1606,9 +1606,14 @@ internal fun candidateDividersShown(itemSpacing: androidx.compose.ui.unit.Dp, it
 internal fun candidateDividerColor(textColor: Color): Color =
     if (CANDIDATE_GAP_LINES) textColor.copy(alpha = 0.12f) else Color.Transparent
 
-/** fork（ios-look）：候选选中底色的圆角跟按键圆角走（按字母键换算，框比九键键帽矮），上游写死 5dp。 */
+/**
+ * fork（ios-look）：候选选中底色、拼音气泡的圆角跟按键圆角走，按 [CANDIDATE_HIGHLIGHT_CORNER_SCALE] 收小
+ * （框比键帽矮，同样的圆角显得圆；按键 10dp → 7dp）。上游写死 4～6dp。
+ */
 internal fun candidateHighlightCorner(): androidx.compose.ui.unit.Dp =
-    letterKeyCorner(com.kingzcheung.xime.settings.KeysConfigHelper.getKeyboardKeyConfig().cornerRadius.dp)
+    com.kingzcheung.xime.settings.KeysConfigHelper.getKeyboardKeyConfig().cornerRadius.dp * CANDIDATE_HIGHLIGHT_CORNER_SCALE
+
+internal const val CANDIDATE_HIGHLIGHT_CORNER_SCALE = 0.7f
 
 /** fork（ios-look）：候选之间（候选栏、展开页）不画竖线，像 iOS；间隔照旧留着。 */
 internal const val CANDIDATE_GAP_LINES = false
@@ -2148,7 +2153,7 @@ internal fun PreeditLabel(text: String, visuals: CandidateBarVisuals,
     val background = if (visuals.preeditBackgroundColor != Color.Unspecified) visuals.preeditBackgroundColor
         else if (visuals.textColor.luminance() > 0.5f) Color(0xFF2D2F31) else Color(0xFFFAFAFA)
     val surface = solidBackground?.let {
-        Modifier.heightIn(min = PreeditStyle.SurfaceHeight).clip(RoundedCornerShape(4.dp)).background(it)
+        Modifier.heightIn(min = PreeditStyle.SurfaceHeight).clip(RoundedCornerShape(candidateHighlightCorner())).background(it)
             .padding(horizontal = 8.dp)
     } ?: Modifier.preeditSurface(background)
     val textColor = solidBackground?.let { readableThemeText(visuals.textColor, it.copy(alpha = 1f)) }
