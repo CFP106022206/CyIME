@@ -45,9 +45,16 @@ internal object LetterKeyTextScale {
 @Composable
 internal fun letterKeyFontSize(configured: TextUnit): TextUnit {
     if (configured != TextUnit.Unspecified) return configured
-    val scale = LetterKeyTextScale.current(LocalContext.current)
+    val scale = 1f + (LetterKeyTextScale.current(LocalContext.current) - 1f) * LocalLetterKeyScaleShare.current
     return if (scale == 1f) configured else (KeyboardKeyMetrics.LabelSize.value * scale).sp
 }
+
+/**
+ * 字母键字号的放大（或缩小）用上几成：注音符号是方块字，同样放大比拉丁字母显得大，注音键盘只用 [ZHUYIN_LETTER_SCALE_SHARE]
+ * （滑条 130% 时注音 115%）。滑条 100% 时都和原来一样。
+ */
+internal val LocalLetterKeyScaleShare = androidx.compose.runtime.staticCompositionLocalOf { 1f }
+internal const val ZHUYIN_LETTER_SCALE_SHARE = 0.5f
 
 /** 「主题与外观 › 按键字号」下面的「字母键字号」滑条。 */
 @Composable

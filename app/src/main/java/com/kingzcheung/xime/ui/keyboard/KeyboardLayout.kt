@@ -623,6 +623,7 @@ fun KeyboardLayout(
         LocalLongPressMenuKeyboard provides longPressMenuKeyboard,
         LocalLetterGlide provides glideEnabled,
         LocalKeyCornerRadius provides letterKeyCorner(kbKey.cornerRadius.dp),
+        LocalLetterKeyScaleShare provides if (zhuyin) ZHUYIN_LETTER_SCALE_SHARE else 1f,
         LocalEnterKeyColors provides KeyboardKeyColors(KeyboardThemes.getEnterKeyColor(uiState.themeId, uiState.isDarkTheme), specialKeyTextColor),
         LocalFunctionKeyColors provides KeyboardKeyColors(specialKeyBackgroundColor, specialKeyTextColor),
         LocalKeyVisualPadding provides PaddingValues(
