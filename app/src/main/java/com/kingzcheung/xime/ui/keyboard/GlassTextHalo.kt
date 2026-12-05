@@ -38,6 +38,12 @@ internal val GLASS_HALO_CORE_RADIUS = 1.5.dp
 /** 第二次模糊：块的边缘柔和过渡，看起来像玻璃在字后面厚了一点，而不是字上描了边。 */
 internal val GLASS_HALO_SOFT_RADIUS = 1.75.dp
 
+/**
+ * fork（ios-look）：黑晕的目标反差。4.5（正文线）时深色模式下白页上的黑底太深；3:1 是 WCAG 大字的线，
+ * 候选字、工具栏图标都够大，字仍清楚，黑底淡很多。白晕（浅色模式的深字）照旧 4.5。
+ */
+internal const val GLASS_BLACK_HALO_CONTRAST = 3f
+
 /** 托底只在 RenderEffect 可用时画（Android 12+，玻璃模糊本来也只在 12 以上）。 */
 internal fun glassHaloSupported(): Boolean = AndroidPlatform.renderEffect
 
@@ -63,15 +69,17 @@ internal fun glassTextHalo(
     if (texts.isEmpty()) return null
     val opaqueTexts = texts.map { it.copy(alpha = 1f) }
     val halo = glassHaloColor(opaqueTexts.first())
+    // fork（ios-look）：黑晕（深色模式的浅字）只补到 [GLASS_BLACK_HALO_CONTRAST]，浅色页面上那圈黑淡一些。
+    val goal = if (halo == Color.Black) minOf(target, GLASS_BLACK_HALO_CONTRAST) else target
     val opacity = panelOpacity.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
     fun worst(alpha: Float): Float = listOf(Color.White, Color.Black).minOf { host ->
         val behind = halo.copy(alpha = alpha).compositeOver(panel.copy(alpha = opacity).compositeOver(host))
         opaqueTexts.minOf { textContrast(it, behind) }
     }
-    if (worst(0f) >= target) return null
+    if (worst(0f) >= goal) return null
     for (step in 1..20) {
         val alpha = step / 20f
-        if (worst(alpha) >= target) return GlassTextHalo(halo, alpha)
+        if (worst(alpha) >= goal) return GlassTextHalo(halo, alpha)
     }
     return GlassTextHalo(halo, 1f)
 }

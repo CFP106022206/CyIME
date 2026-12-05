@@ -65,8 +65,10 @@ class GlassTextHaloTest {
                     val halo = glassTextHalo(texts, panel, opacity)
                     val worst = worstWith(halo, texts, panel, opacity)
                     // 全不透明的光晕是能给的最大反差；文字本身对黑白都不够时不再要求 4.5。
+                    // fork：黑晕（浅字）只补到 GLASS_BLACK_HALO_CONTRAST。
+                    val goal = if (glassHaloColor(texts.first()) == Color.Black) GLASS_BLACK_HALO_CONTRAST else GLASS_LABEL_CONTRAST
                     if (halo == null || halo.alpha < 1f) assertTrue("${theme.id} dark=$dark $opacity: $worst",
-                        worst >= GLASS_LABEL_CONTRAST)
+                        worst >= goal)
                 }
             }
         }
