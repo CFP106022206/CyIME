@@ -224,9 +224,8 @@ private fun CandidatePageContent(
     val rightRailWidth = if (isLandscape) 40.dp else 46.dp
     val keyBg = if (state.keyBackgroundColor == Color.Unspecified)
         state.textColor.copy(alpha = 0.12f) else state.keyBackgroundColor
-    // fork（ios-look）：九键右栏的重输位用功能键色，展开候选后上下翻页也用它；左列用更深一档的 [leftRailBg]，颜色不跳。
+    // fork（ios-look）：九键左栏、右栏的重输位用功能键色，展开候选后左栏和上下翻页也用它，颜色不跳。
     val railBg = if (state.matchT9Geometry) LocalFunctionKeyColors.current?.background ?: keyBg else keyBg
-    val leftRailBg = if (state.matchT9Geometry) com.kingzcheung.xime.ui.theme.IosSolidTheme.t9RailColor(railBg) else keyBg
     val dividerColor = state.textColor.copy(alpha = 0.12f)
     val railSymbols = state.railSymbols ?: QUICK_SYMBOLS
     // 九键输入/选择态：左栏显示音节拼音候选（与键盘左栏同源同点击）；空闲态回落符号列表
@@ -284,7 +283,7 @@ private fun CandidatePageContent(
                 // 连体键——首尾圆角、中间直角，对齐数字键盘左栏）+ 候选/单字切换（下）。
                 // 条目 ≤4 均分填满；>4 最多显示 4 条、LazyColumn 滚动（对齐九键左栏）──
                 if (matchKeyboard) {
-                    SizedExpandedLeftRail(state, callbacks, railItems, leftRailBg,
+                    SizedExpandedLeftRail(state, callbacks, railItems, railBg,
                         Modifier.width(leftWidth).fillMaxHeight().testTag("candidate-left-rail"))
                 } else {
                 Column(
@@ -946,8 +945,7 @@ private fun SizedExpandedLeftRail(state: CandidatePageState, callbacks: Candidat
         }
         if (callbacks.onToggleSingleCharFilter == null) Spacer(Modifier.weight(1f)) else KeyButton(
             text = if (state.singleCharFilter) "候选" else "单字", onClick = callbacks.onToggleSingleCharFilter,
-            // fork（ios-look）：九键时和左列同色（[keyBg] 就是左列色）。
-            backgroundColor = if (state.matchT9Geometry) keyBg else LocalFunctionKeyColors.current?.background ?: keyBg,
+            backgroundColor = LocalFunctionKeyColors.current?.background ?: keyBg,
             textColor = LocalFunctionKeyColors.current?.foreground ?: state.textColor,
             modifier = Modifier.weight(1f).fillMaxWidth().testTag("expanded-filter-key"), shadowEnabled = false)
     }
