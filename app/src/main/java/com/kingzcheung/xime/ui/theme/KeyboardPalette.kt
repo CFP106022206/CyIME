@@ -194,7 +194,8 @@ object TransparentGlassTheme {
 object IosSolidTheme {
     const val ID = "ios_solid"
     private val bgLight = Color(0xFFD1D3D9)
-    private val bgDark = Color(0xFF2B2B2B)
+    // fork（ios-look）：用户嫌深色背景不够深，#2B2B2B → #1E1E1E；键帽（玻璃下 #404040 / #303030）对比更清楚。
+    private val bgDark = Color(0xFF1E1E1E)
     private val functionLight = Color(0xFFC6CAD1)
     private val functionDark = Color(0xFF5C5C5C)
     private val keyDark = Color(0xFF6B6B6B)
