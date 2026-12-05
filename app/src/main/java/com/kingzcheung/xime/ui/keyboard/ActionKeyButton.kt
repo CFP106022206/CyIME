@@ -73,7 +73,8 @@ internal val LocalEnterComposing = androidx.compose.runtime.staticCompositionLoc
 @Composable
 internal fun enterActionColors(text: String): KeyboardKeyColors? {
     if (text !in ENTER_ACTION_LABELS || LocalEnterComposing.current?.value == true) return null
-    return com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current?.enterAction?.let { KeyboardKeyColors(it, Color.White) }
+    // 自定义色里的透明度（AARRGGBB）只用来定玻璃下的不透明度（见 EnterActionGlass），键底本身按不透明画。
+    return com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current?.enterAction?.let { KeyboardKeyColors(it.copy(alpha = 1f), Color.White) }
 }
 
 /**
@@ -89,14 +90,18 @@ internal fun enterActionKeyOpacity(keyOpacity: Float): Float {
     return 1f - (1f - opacity) * ENTER_ACTION_CLEARNESS
 }
 
-/** [action] 时把里面的键的玻璃不透明度换成 [enterActionKeyOpacity]（蓝色本身在玻璃下不变色，只是更透或更实）。 */
+/**
+ * [action] 时把里面的键的玻璃不透明度换成 [enterActionKeyOpacity]（蓝色本身在玻璃下不变色，只是更透或更实）。
+ * xime.custom.yaml 里的回车色写成 8 位 AARRGGBB（AA 不是 FF）时，改用 AA 当不透明度，不跟按键滑条（见 IosEnterActionColors）。
+ */
 @Composable
 internal fun EnterActionGlass(action: Boolean, content: @Composable () -> Unit) {
     val preferences = LocalKeyboardInputPreferences.current
     val glass = preferences.frostedGlass
+    val customAlpha = com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current?.enterAction?.alpha?.takeIf { it < 1f }
     CompositionLocalProvider(LocalKeyboardInputPreferences provides
         if (action && glass.enabled)
-            preferences.copy(frostedGlass = glass.copy(keyOpacity = enterActionKeyOpacity(glass.keyOpacity))) else preferences,
+            preferences.copy(frostedGlass = glass.copy(keyOpacity = customAlpha ?: enterActionKeyOpacity(glass.keyOpacity))) else preferences,
         content = content)
 }
 

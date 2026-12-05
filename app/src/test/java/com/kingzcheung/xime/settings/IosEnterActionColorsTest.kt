@@ -13,7 +13,9 @@ class IosEnterActionColorsTest {
         assertEquals(Color(0xFFFF0000), IosEnterActionColors.parseRgb("#FF0000"))
         assertEquals(Color(0xFF00FF00), IosEnterActionColors.parseRgb("0x00ff00"))
         assertEquals(Color(0xFF0000FF), IosEnterActionColors.parseRgb(" 0000FF "))
+        assertEquals(Color(0x330066FF), IosEnterActionColors.parseRgb("#330066FF"))
         assertNull(IosEnterActionColors.parseRgb("#F00"))
+        assertNull(IosEnterActionColors.parseRgb("#0066FF0"))
         assertNull(IosEnterActionColors.parseRgb("#GG0000"))
     }
 

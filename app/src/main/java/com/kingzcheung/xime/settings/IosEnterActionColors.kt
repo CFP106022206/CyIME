@@ -18,7 +18,11 @@ import com.charleskorn.kaml.YamlScalar
  *     ios_enter_action_color_dark: "#0088FF"  # 深色（默认值）
  * ```
  *
- * `#` 开头要加引号（YAML 里不加引号的 `#` 是注释）；也可以写 0x0066FF 或 0066FF。只认 6 位 RGB，透明度照旧跟按键不透明度。
+ * `#` 开头要加引号（YAML 里不加引号的 `#` 是注释）；也可以写 0x0066FF 或 0066FF。
+ *
+ * 不透明度（只在玻璃下有用）：写 6 位 RGB 时，蓝色回车照旧比其他键实（见 enterActionKeyOpacity）。
+ * 写 8 位 AARRGGBB 时，前两位就是回车在玻璃下的不透明度，不再跟「按键不透明度」滑条，比如 "#330066FF" 是 20%。
+ * AA 写 FF 和写 6 位一样。没开玻璃时按键是实心的，AA 不起作用。
  * 没写或写错的那一项用主题默认色。单独一个文件、只在加载配置时调一次，跟上游同步不冲突。
  */
 object IosEnterActionColors {
@@ -46,7 +50,8 @@ object IosEnterActionColors {
         |# CyIME 自定义配置（内置配置见 xime.yaml；这里写的项目覆盖它）。
         |keyboard:
         |  colors:
-        |    # 「iOS 纯色」主题蓝色回车：浅色、深色模式各一个，6 位颜色码，# 开头要加引号。
+        |    # 「iOS 纯色」主题蓝色回车：浅色、深色模式各一个，# 开头要加引号。
+        |    # 6 位 RRGGBB：玻璃下比其他键实一些。8 位 AARRGGBB：AA 是玻璃下回车的不透明度，如 "#330066FF" = 20%。
         |    ios_enter_action_color: "#0066FF"
         |    ios_enter_action_color_dark: "#0088FF"
         |""".trimMargin()
@@ -65,10 +70,11 @@ object IosEnterActionColors {
         dark = read("ios_enter_action_color_dark")
     }
 
+    /** 6 位 RRGGBB（不透明）或 8 位 AARRGGBB；其他写法当没写。 */
     internal fun parseRgb(value: String): Color? {
         val hex = value.trim().removePrefix("#").removePrefix("0x").removePrefix("0X")
-        if (hex.length != 6) return null
-        val rgb = hex.toLongOrNull(16) ?: return null
-        return Color(0xFF000000 or rgb)
+        if (hex.length != 6 && hex.length != 8) return null
+        val argb = hex.toLongOrNull(16) ?: return null
+        return Color(if (hex.length == 6) 0xFF000000 or argb else argb)
     }
 }
