@@ -597,10 +597,11 @@ private fun T9KeyboardContent(
                             backgroundColor = specialKeyBackgroundColor,
                             accentColor = accentColor,
                             // 读音和候选字一样大，每个各自缩到放得下；符号列表小一号。
-                            fontSize = (if (option != null) metrics.pinyinFontSizeSp else candidateFontSize).sp,
+                            // fork（ios-look）：符号不再按「shuang」的宽度压小，各自缩到放得下就行（标点一个字，照原字号）。
+                            fontSize = (if (option != null) metrics.pinyinFontSizeSp else metrics.fontSizeSp).sp,
                             isSelected = isSelected,
                             approximate = option?.near == true,
-                            fitWidth = option != null,
+                            fitWidth = true,
                             fitTo = if (showCandidates) displayItems else emptyList(),
                             modifier = Modifier.fillMaxWidth().height(metrics.rowHeightDp.dp)
                                 .testTag("t9-pinyin-option:$index")

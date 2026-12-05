@@ -9,8 +9,11 @@ internal data class T9CandidateMetrics(val rowHeightDp: Float, val fontSizeSp: F
      */
     val pinyinFontSizeSp: Float = fontSizeSp)
 
-/** 默认「候选字大小」下符号列表的字号；读音和候选字同大。 */
-private const val SYMBOL_RAIL_BASE_SP = 15f
+/**
+ * 默认「候选字大小」下符号列表的字号；读音和候选字同大。
+ * fork（ios-look）：15 → 18sp，空闲时的标点太小（全角标点只占字框一角），和打字时 19sp 的读音差不多大。
+ */
+internal const val SYMBOL_RAIL_BASE_SP = 18f
 
 /**
  * Stable four-row rhythm. Text follows the 候选字大小 setting [candidateSp] (用户 11-15：九键拼音列、输入的拼音、

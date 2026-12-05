@@ -19,7 +19,7 @@ class T9CandidateMetricsTest {
         // Keys 1.5x the phone default: the candidate bar is 1.25x, so is the rail.
         val tablet = t9CandidateMetrics(130f, 300f, 1f, 19f, 1.5f)
         assertEquals(19f * 1.25f, tablet.pinyinFontSizeSp, 0.01f)
-        assertEquals(15f * 1.25f, tablet.fontSizeSp, 0.01f)
+        assertEquals(SYMBOL_RAIL_BASE_SP * 1.25f, tablet.fontSizeSp, 0.01f)
     }
     @Test fun symbolsFollowTheSameSetting() {
         val small = t9CandidateMetrics(54f, 168f, 1f, 15f, 1f)
