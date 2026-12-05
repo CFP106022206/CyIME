@@ -199,11 +199,12 @@ object IosSolidTheme {
     /**
      * 玻璃下的深色键底，做法同「iOS 渐变」：键帽色按 1/按键不透明度提亮，#6B6B6B 一提就成纯白，
      * 后面是白页时白字看不清，键盘就把两个不透明度自动加深到 80%～90%（滑条拉到 10% 也像实心）。
-     * 换成近黑的底后提亮出来的是一层淡灰：背景 80% 时按键滑条拉到哪都不再被加深，字母键仍比底色浅、功能键更暗。
+     * 换成深灰的底后提亮出来的是一层灰：背景 80% 时按键 10% 不加深、20%～30% 只补一点（到 30% 多），字母键比底色浅、功能键暗一档。
+     * 近黑（#262626）试过，键面太暗不像 iOS 的白灰键；再浅白页上就看不清，加深得多。
      */
     internal fun glassKeyBase(color: Color): Color = when (color) {
-        keyDark -> Color(0xFF262626)
-        functionDark -> Color(0xFF1F1F1F)
+        keyDark -> Color(0xFF404040)
+        functionDark -> Color(0xFF303030)
         else -> color
     }
 
