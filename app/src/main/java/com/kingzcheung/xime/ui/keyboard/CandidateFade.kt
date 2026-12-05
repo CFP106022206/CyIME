@@ -43,7 +43,10 @@ internal class CandidateFade(
     /** 前面这么多个字不淡（和上一次相同的那一截）。 */
     val keep: Int,
     val alpha: Animatable<Float, AnimationVector1D>,
-)
+) {
+    /** 画淡的那一截用的图层画笔，每帧只改透明度，不再每帧新建。 */
+    val paint = Paint()
+}
 
 /** 一段候选文字（主字或注释）的淡入；[text] 是这一段要画的字，[skip] 为 true 时不淡。 */
 @Composable
@@ -86,7 +89,8 @@ internal fun Modifier.candidateFade(fade: CandidateFade?, layout: () -> TextLayo
         if (split > 0f) clipRect(-far, -far, split, far) { this@drawWithContent.drawContent() }
         clipRect(split.takeIf { it > 0f } ?: -far, -far, far, far) {
             val canvas = drawContext.canvas
-            canvas.saveLayer(Rect(-far, -far, far, far), Paint().apply { this.alpha = alpha })
+            fade.paint.alpha = alpha
+            canvas.saveLayer(Rect(-far, -far, far, far), fade.paint)
             this@drawWithContent.drawContent()
             canvas.restore()
         }
