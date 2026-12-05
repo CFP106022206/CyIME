@@ -36,9 +36,6 @@ private const val CANDIDATE_SCROLL_GRACE_MS = 300L
 /** 九键时为 true：候选栏第一个候选不淡入（九键打字时首选几乎每键都变，淡入看着一直在闪）。由键盘按布局提供。 */
 internal val LocalCandidateFadeSkipsFirst = staticCompositionLocalOf { false }
 
-/** 为 true 时这个候选不淡入；候选栏在九键的第一个候选上提供。 */
-internal val LocalCandidateFadeOff = staticCompositionLocalOf { false }
-
 /** 候选栏的候选上次变的时间（[SystemClock.uptimeMillis]）；候选栏以外用到候选的地方是 null，照常淡入。 */
 internal val LocalCandidateListChangedAt = staticCompositionLocalOf<Long?> { null }
 
@@ -48,10 +45,10 @@ internal class CandidateFade(
     val alpha: Animatable<Float, AnimationVector1D>,
 )
 
-/** 一段候选文字（主字或注释）的淡入；[text] 是这一段要画的字。 */
+/** 一段候选文字（主字或注释）的淡入；[text] 是这一段要画的字，[skip] 为 true 时不淡。 */
 @Composable
-internal fun rememberCandidateFade(text: String): CandidateFade? {
-    if (!FORK_CANDIDATE_FADE || LocalCandidateFadeOff.current) return null
+internal fun rememberCandidateFade(text: String, skip: Boolean = false): CandidateFade? {
+    if (!FORK_CANDIDATE_FADE) return null
     val last = remember { arrayOfNulls<String>(1) }
     val changedAt = LocalCandidateListChangedAt.current
     val fade = remember(text) {
@@ -65,7 +62,8 @@ internal fun rememberCandidateFade(text: String): CandidateFade? {
     }
     SideEffect { last[0] = text }
     LaunchedEffect(fade) { fade.alpha.animateTo(1f, tween(CANDIDATE_FADE_MS, easing = LinearOutSlowInEasing)) }
-    return fade
+    // 不淡时照样记着上一次的字，换回要淡的位置时只淡新出现的部分。
+    return fade.takeUnless { skip }
 }
 
 /**

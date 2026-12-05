@@ -748,8 +748,11 @@ fun CandidateBar(
                     onVisibleCandidatesChanged = { shown -> barShownCandidates = shown.size; callbacks.onVisibleCandidatesChanged?.invoke(shown) },
                     onVisibleAssociationsChanged = { shown -> barShownAssociations = shown.size; callbacks.onVisibleAssociationsChanged?.invoke(shown) },
                 ) else callbacks
+                // fork（ios-look）：候选换了的时间，滑动时新露出来的候选据此不淡入（CandidateFade.kt）。
+                val stripChangedAt = remember(displayCandidates, displayAssociation) { android.os.SystemClock.uptimeMillis() }
                 PullToExpandCandidates(pullExpands, { pullExpand?.invoke() }, protectedVisuals.textColor,
                     Modifier.weight(1f).fillMaxHeight(), onCollapse = pullCollapse, leadingGap = pullLeadingGap) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalCandidateListChangedAt provides stripChangedAt) {
                 FixedCandidateStrip(
                     candidates = if (previewAssociations) displayAssociation else displayCandidates,
                     associations = if (previewAssociations) emptyList() else displayAssociation,
@@ -777,6 +780,7 @@ fun CandidateBar(
                     scrollKey = (state as? CandidateBarState.ChineseCandidates)?.let { it.inputText to it.candidates.firstOrNull() },
                     itemPadding = candidateItemPadding,
                 )
+                }
                 }
             } else if (state !is CandidateBarState.Idle) PullToExpandCandidates(pullExpands, { pullExpand?.invoke() },
                 protectedVisuals.textColor, Modifier.weight(1f), leadingGap = pullLeadingGap) { BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -807,9 +811,6 @@ fun CandidateBar(
                     overscrollEffect = null,
                 ) {
                     itemsIndexed(displayCandidates, key = { index, _ -> index }) { index, candidate ->
-                        // fork（ios-look）：九键的第一个候选不淡入（CandidateFade.kt）。
-                        androidx.compose.runtime.CompositionLocalProvider(
-                            LocalCandidateFadeOff provides (index == 0 && LocalCandidateFadeSkipsFirst.current)) {
                         CandidateItem(
                             text = candidate,
                             index = index,
@@ -839,7 +840,6 @@ fun CandidateBar(
                                 4.dp, candidateTextSize.sp) else Modifier,
                             horizontalPadding = candidateItemPadding,
                         )
-                        }
                     }
 
                     // 仅当左侧存在打字候选时才需要分隔线；纯联想态（无打字候选）下
@@ -1478,7 +1478,8 @@ fun CandidateItem(
     val baseHeight = candidateItemHeight(fontSize)
     val grow = if (fit?.twoLines == true) 0.dp
         else (LocalCandidateRowHeight.current - 4.dp - baseHeight).coerceIn(0.dp, CANDIDATE_HIGHLIGHT_GROW)
-    val fade = rememberCandidateFade(text) // fork（ios-look）：新出现的字淡入，见 CandidateFade.kt
+    // fork（ios-look）：新出现的字淡入，九键的第一个候选不淡，见 CandidateFade.kt。
+    val fade = rememberCandidateFade(text, skip = index == 0 && LocalCandidateFadeSkipsFirst.current)
     Row(
         modifier = modifier
             .then(if (interactive) Modifier.onGloballyPositioned {
@@ -1581,7 +1582,7 @@ fun CandidateItem(
             val commentColor = if (isSelected) selectedTextColor.copy(alpha = if (opaqueComment) 1f else 0.6f) else textColor.copy(alpha = if (opaqueComment) 1f else 0.5f)
             val commentText = if (correction.isNotEmpty()) correctionAnnotatedString(correction, commentColor, LocalCorrectionFullScheme.current)
                 else androidx.compose.ui.text.AnnotatedString(comment)
-            val commentFade = rememberCandidateFade(commentText.text)
+            val commentFade = rememberCandidateFade(commentText.text, skip = index == 0 && LocalCandidateFadeSkipsFirst.current)
             var commentLayout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
             Text(
                 text = commentText,
