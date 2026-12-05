@@ -148,6 +148,7 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
     var handover: PointerInputChange? = null
     awaitPointerEventScope { while (true) {
         val down = handover ?: awaitNewDown()
+        val gestureStart = android.os.SystemClock.uptimeMillis() // fork 临时诊断，见 KeyPressLatency
         handover = null
         val actions = currentActions()
         val swipeThreshold = actions.verticalThresholdDp.dp.toPx()
@@ -156,6 +157,7 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
         // 按键落点统计（只有自用包在记，见 [TouchStats]）：落点在按下回调之前给，回调里报了键名才有这一下的号。
         TouchStats.landing(down.position.x, down.position.y, size.width, size.height, density, down.uptimeMillis)
         actions.onPress()
+        KeyPressLatency.record(down.uptimeMillis, gestureStart)
         val touch = TouchStats.landed()
         // 这一下最后的结果，只给统计用。长按动作已经执行、已经提前出字的，手指之后被上层拿走也不改。
         var outcome = Outcome.NONE_LOST
