@@ -46,7 +46,7 @@ fun ActionKeyButton(
     IconKeyButton(icon = rememberVectorPainter(icon), onClick = onClick,
         backgroundColor = enter?.background ?: backgroundColor, iconColor = enter?.foreground ?: textColor, modifier = modifier,
         onPress = onPress, onRelease = onRelease, contentDescription = text,
-        iconSize = enterActionIconSize(action != null),
+        iconSize = enterActionIconSize(text),
         shadowEnabled = shadowEnabled, shadowElevation = shadowElevation,
         shadowShapeRadius = shadowShapeRadius,
         // 键缝动效：删除往里收；其余都是回车（发送、搜索、完成……），点一下整排往上扫。
@@ -73,9 +73,14 @@ internal fun enterActionColors(text: String): KeyboardKeyColors? {
     return com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current?.enterAction?.let { KeyboardKeyColors(it, Color.White) }
 }
 
-/** 蓝色动作回车的图标比其他功能键图标大一些（基准 20dp → 26dp，再按键大小缩放）。 */
-internal fun enterActionIconSize(action: Boolean): Dp =
-    if (action) 26.dp else KeyboardKeyMetrics.FunctionIconSize
+/**
+ * 有动作回车色的主题里，键面是 [ENTER_ACTION_LABELS] 时图标比其他功能键大一些（基准 20dp → 26dp，再按键大小缩放）。
+ * 只看键面不看打字：打字时回车变灰，但图标大小不跟着跳。
+ */
+@Composable
+internal fun enterActionIconSize(text: String): Dp =
+    if (text in ENTER_ACTION_LABELS && com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current?.enterAction != null) 26.dp
+    else KeyboardKeyMetrics.FunctionIconSize
 
 /**
  * 「回车发送」开着、键面写着发送时，长按回车换行（#169：短按发送，长按换行）。
