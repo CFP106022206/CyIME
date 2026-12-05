@@ -44,6 +44,12 @@ internal val GLASS_HALO_SOFT_RADIUS = 1.25.dp
  */
 internal const val GLASS_BLACK_HALO_CONTRAST = 3f
 
+/**
+ * fork（ios-look）：反色托底整个不画（用户 12-06：收到 1 / 1.25dp 仍嫌有黑边，先完全取消试试）。
+ * 浓度照常算（[resolveFrostedTextSurface] 据此不改画贴字阴影），只在画的那一步跳过；改回 true 恢复。
+ */
+internal const val FORK_TEXT_HALO = false
+
 /** 托底只在 RenderEffect 可用时画（Android 12+，玻璃模糊本来也只在 12 以上）。 */
 internal fun glassHaloSupported(): Boolean = AndroidPlatform.renderEffect
 
@@ -91,6 +97,7 @@ internal fun glassTextHalo(
  */
 @Composable
 internal fun Modifier.glassTextHalo(halo: GlassTextHalo?): Modifier {
+    if (!FORK_TEXT_HALO) return this
     if (!glassHaloSupported()) return this
     if (halo == null || halo.alpha <= 0f) return this
     val corePx = with(LocalDensity.current) { GLASS_HALO_CORE_RADIUS.toPx() }
