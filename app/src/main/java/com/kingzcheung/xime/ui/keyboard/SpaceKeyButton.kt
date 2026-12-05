@@ -244,7 +244,7 @@ fun SpaceKeyButton(
                         if (endsLock) return@launch
                         delay(settings.spaceHoldDelayMs)
                         held = true
-                        view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                        com.kingzcheung.xime.service.performLongPressHaptic(view) // fork（ios-look）
                         when (holdAction) {
                             SpaceHoldAction.CURSOR -> {
                                 cursorActive = true

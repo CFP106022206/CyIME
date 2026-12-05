@@ -487,6 +487,8 @@ class FeedbackManager(private val context: Context) {
         val repeat = isDeleteRepeat(nowUptime, lastDeletePressUptime, speed.repeatGapMs)
         lastDeletePressUptime = nowUptime
         val customLong = if (hapticMode == HapticMode.Enabled) longPressDuration else 0L
+        // fork（ios-look）：连删不再隔一阵震一下（哒哒哒），只有按下的那一下震（用户 12-06）。
+        if (repeat && FORK_PREDEFINED_TICK) return
         if (repeat && !deleteRepeatHapticDue(nowUptime, lastDeleteHapticUptime, deleteRepeatHapticGapMs(speed, customLong))) return
         lastDeleteHapticUptime = nowUptime
         hapticFeedback(view, type = type, deleteRepeat = repeat)
@@ -545,6 +547,24 @@ class FeedbackManager(private val context: Context) {
  * 手感只随发法变：原语 click 是原来的手感，短脉冲发闷，预设 tick 最轻最干脆（用户选它）。振幅、时长滑条因此不起作用。
  */
 internal const val FORK_PREDEFINED_TICK = true
+
+/**
+ * fork（ios-look）：按键长按（含长按空格进光标模式）的那一下用满强度的点击原语，也就是改成预设 tick 以前「启用」的手感（用户 12-06）。
+ * 上游这些地方直接调系统的 LONG_PRESS 触感，交给厂商映射；本机不支持点击原语、或这个视图关了触感时照旧交给系统。
+ * 标成触摸反馈，系统触感关着时系统会拦下，和 LONG_PRESS 一样。
+ */
+internal fun performLongPressHaptic(view: View) {
+    if (!view.isHapticFeedbackEnabled) return
+    if (FORK_PREDEFINED_TICK && android.os.Build.VERSION.SDK_INT >= 33) {
+        val vibrator = (view.context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+        if (vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK)) {
+            vibrator.vibrate(VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 1f).compose(),
+                VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH))
+            return
+        }
+    }
+    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+}
 
 /** A clipboard record chosen within this long after a physical key press was chosen by that key. */
 internal const val HARDWARE_PICK_WINDOW_MS = 400L
