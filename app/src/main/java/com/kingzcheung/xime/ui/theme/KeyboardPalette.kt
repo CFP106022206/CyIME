@@ -41,7 +41,10 @@ fun resolveKeyboardPalette(themeId: String, dark: Boolean): KeyboardPalette {
         selectedText = KeyboardThemes.getCandidateSelectedTextColorOverride(themeId, dark)
             ?: KeyboardThemes.getCandidateSelectedTextColor(themeId, dark),
         surface = visibleBackground(KeyboardThemes.getRenderingScheme(themeId).keyboardBackground, dark) ?: background,
-        enterAction = KeyboardThemes.getEnterActionKeyColor(themeId, dark),
+        // fork（ios-look）：iOS 纯色可在 xime.custom.yaml 自定义蓝色回车（见 IosEnterActionColors）。
+        enterAction = KeyboardThemes.getEnterActionKeyColor(themeId, dark)?.let { default ->
+            if (themeId == IosSolidTheme.ID) com.kingzcheung.xime.settings.IosEnterActionColors.color(dark) ?: default else default
+        },
     )
 }
 
