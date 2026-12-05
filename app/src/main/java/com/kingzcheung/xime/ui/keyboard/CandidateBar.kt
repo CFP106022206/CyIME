@@ -530,7 +530,7 @@ fun CandidateBar(
     // 和候选栏同一块底（背景图、玻璃、描边都铺过去，上两角就是键盘卡片的圆角），整块键盘加高这一行，不挡翻译栏、候选和按键。
     // 只有主候选栏有这一行（键盘按 [LocalPreeditStripRow] 留出高度）；高度按真实 dp 算，候选栏放大时要除掉放大倍数。
     val stripRowHeight = LocalPreeditStripRow.current / LocalCandidateBarScale.current
-    val stripInRow = stripRowHeight > 0.dp && previewPrefs.preeditStyle == SettingsPreferences.PREEDIT_STYLE_STRIP
+    val stripInRow = stripRowHeight > 0.dp && previewPrefs.preeditOnTopLine && previewPrefs.preeditStyle == SettingsPreferences.PREEDIT_STYLE_STRIP
     // 「拼音显示声调」（11-20）：按高亮候选的读音给拼音标调，只改这里画出来的字，上屏和编辑还是原来的字母。
     val toneData = LocalPreeditToneData.current
     val toneCandidate = (state as? CandidateBarState.ChineseCandidates)?.let { it.candidates.getOrNull(it.highlightIndex) }
@@ -1329,7 +1329,14 @@ internal const val PREEDIT_STRIP_ROW_DP = 26
  * 手写全屏、实体键盘的小条、语音收起、调节尺寸中）时是 0。窗口高度（服务）和候选栏里画的那一行用同一个数。
  */
 internal fun preeditStripRowDp(prefs: KeyboardInputPreferences, available: Boolean): Int =
-    if (available && prefs.preeditOnTopLine && prefs.preeditStyle == SettingsPreferences.PREEDIT_STYLE_STRIP) PREEDIT_STRIP_ROW_DP else 0
+    (if (available && prefs.preeditOnTopLine && prefs.preeditStyle == SettingsPreferences.PREEDIT_STYLE_STRIP) PREEDIT_STRIP_ROW_DP else 0) +
+        if (available) CANDIDATE_BAR_TOP_EXTRA_DP else 0
+
+/**
+ * fork（ios-look）：候选栏上面多留的一截键盘底色（真实 dp），借「整行」拼音那一行的加高走，键盘整体加高、按键不变。
+ * 选中框离面板顶边约 8dp，和左边差不多；8dp 圆角 + 8dp 间距 = 面板顶上 16dp 圆角，两个圆角同心。
+ */
+internal const val CANDIDATE_BAR_TOP_EXTRA_DP = 5
 
 /** 键盘留给「整行」拼音的高度（真实 dp）；只有键盘本身的主候选栏读到非 0，别处的候选栏照旧。 */
 internal val LocalPreeditStripRow = androidx.compose.runtime.staticCompositionLocalOf { 0.dp }
@@ -1763,7 +1770,8 @@ private fun PreeditPreview(text: String, visuals: CandidateBarVisuals, onEdit: (
     // 放大后的候选栏里 dp 变大了，按屏宽限宽要换回同样的像素宽度。
     val screenWidth = (LocalConfiguration.current.screenWidthDp / LocalCandidateBarScale.current).dp
     val margin = with(density) { 4.dp.roundToPx() }
-    val gap = with(density) { 2.dp.roundToPx() }
+    // fork（ios-look）：候选栏上面多了一截键盘底色（LocalPreeditStripRow），气泡照旧离面板顶边 2dp。
+    val gap = with(density) { (2.dp + LocalPreeditStripRow.current / LocalCandidateBarScale.current).roundToPx() }
     val rotation = LocalFloatingKeyboardRotation.current
     if (isFloatingRotated(rotation)) {
         RotatedPreeditPreview(text, visuals, onEdit.takeUnless { hidden }, rotation, gap, screenWidth, bubbleColor,
