@@ -32,11 +32,11 @@ internal data class GlassTextHalo(val color: Color, val alpha: Float)
 
 /**
  * 第一次模糊：把一个词的笔画连成一整块（中文笔画内空约 1-2dp）。
- * fork（ios-look）：上游 4dp / 8dp，浅色页面上白字周围的黑底太粗；减到约一半，只贴着字薄薄一层。
+ * fork（ios-look）：上游 4dp / 8dp，浅色页面上白字周围的黑底太粗；先减到 2.5 / 4dp 仍嫌粗，再减到 1.5 / 2.5dp，只贴着字薄薄一层。
  */
-internal val GLASS_HALO_CORE_RADIUS = 2.5.dp
+internal val GLASS_HALO_CORE_RADIUS = 1.5.dp
 /** 第二次模糊：块的边缘柔和过渡，看起来像玻璃在字后面厚了一点，而不是字上描了边。 */
-internal val GLASS_HALO_SOFT_RADIUS = 4.dp
+internal val GLASS_HALO_SOFT_RADIUS = 2.5.dp
 
 /** 托底只在 RenderEffect 可用时画（Android 12+，玻璃模糊本来也只在 12 以上）。 */
 internal fun glassHaloSupported(): Boolean = AndroidPlatform.renderEffect
