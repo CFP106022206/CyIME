@@ -73,10 +73,14 @@ internal fun enterActionColors(text: String): KeyboardKeyColors? {
     return com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current?.enterAction?.let { KeyboardKeyColors(it, Color.White) }
 }
 
-/** 蓝色动作回车的图标比其他功能键图标大一些（基准 20dp → 26dp，再按键大小缩放）；打字时回车变灰、换回车图标，照常大小。 */
+/**
+ * 有动作回车色的主题（iOS 纯色）里，回车图标一律比其他功能键图标大一些（基准 20dp → 26dp，再按键大小缩放）：
+ * 放大镜、勾、纸飞机、回车箭头同样大，蓝不蓝、打不打字都不跳。删除键不算。
+ */
 @Composable
 internal fun enterActionIconSize(text: String): Dp =
-    if (enterActionColors(text) != null) 26.dp else KeyboardKeyMetrics.FunctionIconSize
+    if (text != "删除" && com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current?.enterAction != null) 26.dp
+    else KeyboardKeyMetrics.FunctionIconSize
 
 /**
  * 回车键的图标：有动作回车色的主题里，键面是 [ENTER_ACTION_LABELS] 但正在打字时，回车是把拼音、字母原样上屏，
