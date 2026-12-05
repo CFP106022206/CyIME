@@ -172,7 +172,7 @@ object TransparentGlassTheme {
     }
 
     /** 早期玻璃的功能键与字母键同样不透明，靠更亮的键色分开，不再减半。 */
-    internal fun isGlassFunctionKey(color: Color): Boolean = color == functionDark
+    internal fun isGlassFunctionKey(color: Color): Boolean = color == functionDark || IosSolidTheme.isGlassFunctionKey(color)
 
     fun create() = PureBlackTheme.create().copy(
         id = ID, name = "iOS 渐变",
@@ -185,15 +185,15 @@ object TransparentGlassTheme {
 
 /**
  * iOS 纯色：不带渐变的中性底，配合「玻璃效果」就是 iOS 那种只看到模糊、看不出颜色的键盘。
- * 深色下字母键比底色浅、功能键暗一档（玻璃下功能键按 FrostedKeyColors 减半透明）；「iOS 渐变」在玻璃下是近黑键。
- * 开玻璃效果时这些灰键照旧跟随「按键不透明度」；动作回车（发送、搜索、前往、完成）是 iOS 蓝，比其他键更不透明（[enterActionKeyOpacity]）。
+ * 深色下字母键比底色浅，功能键（九键左栏也是）只比字母键暗一点点。
+ * 开玻璃效果时所有键（功能键不减半，动作回车也一样）都跟随「按键不透明度」；动作回车（发送、搜索、前往、完成）是 iOS 蓝。
  */
 object IosSolidTheme {
     const val ID = "ios_solid"
     private val bgLight = Color(0xFFD1D3D9)
     private val bgDark = Color(0xFF2B2B2B)
-    private val functionLight = Color(0xFFACB1BA)
-    private val functionDark = Color(0xFF464646)
+    private val functionLight = Color(0xFFC6CAD1)
+    private val functionDark = Color(0xFF5C5C5C)
     private val keyDark = Color(0xFF6B6B6B)
 
     /**
@@ -203,9 +203,12 @@ object IosSolidTheme {
      */
     internal fun glassKeyBase(color: Color): Color = when (color) {
         keyDark -> Color(0xFF262626)
-        functionDark -> Color(0xFF1C1C1C)
+        functionDark -> Color(0xFF1F1F1F)
         else -> color
     }
+
+    /** 玻璃下功能键和字母键一样厚（不按 GLASS_FUNCTION_KEY_SCALE 减半），只靠更暗一点的底分开。 */
+    internal fun isGlassFunctionKey(color: Color): Boolean = color == functionDark
 
     fun create() = PureBlackTheme.create().copy(
         id = ID, name = "iOS 纯色",
@@ -219,7 +222,7 @@ object IosSolidTheme {
         specialKeyTextColorLight = Color.Black, specialKeyTextColorDark = Color.White,
         candidateTextColorLight = Color.Black, candidateTextColorDark = Color.White,
         candidateSelectedTextColorLight = Color.Black, candidateSelectedTextColorDark = Color.White,
-        primaryContainerDark = functionDark, dividerColorDark = functionDark,
+        primaryContainerDark = Color(0xFF464646), dividerColorDark = Color(0xFF464646),
         enterActionKeyLight = Color(0xFF007AFF), enterActionKeyDark = Color(0xFF0A84FF),
     )
 }

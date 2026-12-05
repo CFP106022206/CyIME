@@ -461,7 +461,12 @@ fun KeyboardView(
     com.kingzcheung.xime.settings.KeysConfigHelper.cornerFullWidth = punctuationFull
     // 按住空格说话滑到右上角锁定：空格和键区右上角浮出的锁按钮共用这一份状态（SpaceVoiceLock）。
     val spaceVoiceLock = remember { SpaceVoiceLockState() }
+    // fork（ios-look）：打字时回车不变蓝（见 LocalEnterComposing）。
+    val enterComposing = remember(candidateState) {
+        androidx.compose.runtime.derivedStateOf { candidateState.value.isComposing || candidateState.value.inputText.isNotEmpty() }
+    }
     CompositionLocalProvider(
+        LocalEnterComposing provides enterComposing,
         LocalInlineQuickActionEditor provides inlineEditor,
         LocalSpaceVoiceLock provides spaceVoiceLock,
         LocalKeyGapLightVoice provides gapLightVoice,
