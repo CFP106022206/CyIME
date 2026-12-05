@@ -227,6 +227,7 @@ object IosSolidTheme {
         candidateTextColorLight = Color.Black, candidateTextColorDark = Color.White,
         candidateSelectedTextColorLight = Color.Black, candidateSelectedTextColorDark = Color.White,
         primaryContainerDark = Color(0xFF464646), dividerColorDark = Color(0xFF464646),
-        enterActionKeyLight = Color(0xFF007AFF), enterActionKeyDark = Color(0xFF0A84FF),
+        // iOS 系统蓝是 #007AFF / #0A84FF；玻璃下会被后面的颜色冲淡，换成更纯的蓝：浅色深一点（白底上不发粉），深色亮一点。
+        enterActionKeyLight = Color(0xFF0066FF), enterActionKeyDark = Color(0xFF0088FF),
     )
 }

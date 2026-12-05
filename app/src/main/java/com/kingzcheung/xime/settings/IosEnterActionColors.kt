@@ -12,11 +12,11 @@ import com.charleskorn.kaml.YamlScalar
  * ```yaml
  * keyboard:
  *   colors:
- *     ios_enter_action_color: "#007AFF"       # 浅色
- *     ios_enter_action_color_dark: "#0A84FF"  # 深色
+ *     ios_enter_action_color: "#0066FF"       # 浅色（默认值）
+ *     ios_enter_action_color_dark: "#0088FF"  # 深色（默认值）
  * ```
  *
- * `#` 开头要加引号（YAML 里不加引号的 `#` 是注释）；也可以写 0x007AFF 或 007AFF。只认 6 位 RGB，透明度照旧跟按键不透明度。
+ * `#` 开头要加引号（YAML 里不加引号的 `#` 是注释）；也可以写 0x0066FF 或 0066FF。只认 6 位 RGB，透明度照旧跟按键不透明度。
  * 没写或写错的那一项用主题默认色。单独一个文件、只在加载配置时调一次，跟上游同步不冲突。
  */
 object IosEnterActionColors {

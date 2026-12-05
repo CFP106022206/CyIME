@@ -78,10 +78,11 @@ internal fun enterActionColors(text: String): KeyboardKeyColors? {
 
 /**
  * 蓝色动作回车在玻璃下的不透明度：只保留按键「透明部分」的 [ENTER_ACTION_CLEARNESS]，
- * 即 1 - (1 - 按键不透明度) × 0.4。按键 20% → 68%，50% → 80%，80% → 92%，100% → 100%：仍随滑条变，比灰键实，透一些后面的颜色。
+ * 即 1 - (1 - 按键不透明度) × 0.25。按键 20% → 80%，50% → 87.5%，80% → 95%，100% → 100%：仍随滑条变，比灰键实，
+ * 蓝色不被后面的灰冲淡（0.4 时 20% → 68%，蓝发灰，用户嫌不够鲜艳）。
  * 只有变蓝时才这样；打字时变灰的回车和其他键一样透。
  */
-internal const val ENTER_ACTION_CLEARNESS = 0.4f
+internal const val ENTER_ACTION_CLEARNESS = 0.25f
 
 internal fun enterActionKeyOpacity(keyOpacity: Float): Float {
     val opacity = keyOpacity.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0.2f

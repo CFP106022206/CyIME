@@ -101,8 +101,8 @@ keyboard:
   # key_text_color_dark      - 按键文字颜色（暗色）
   # candidate_text_color     - 候选文字颜色（亮色）
   # candidate_text_color_dark- 候选文字颜色（暗色）
-  # ios_enter_action_color      - fork：「iOS 纯色」蓝色回车（浅色），如 "#007AFF"（# 开头要加引号）
-  # ios_enter_action_color_dark - fork：「iOS 纯色」蓝色回车（深色），如 "#0A84FF"
+  # ios_enter_action_color      - fork：「iOS 纯色」蓝色回车（浅色），默认 "#0066FF"（# 开头要加引号）
+  # ios_enter_action_color_dark - fork：「iOS 纯色」蓝色回车（深色），默认 "#0088FF"
   colors:
     key_bg_color: 0xFFFFFF
     key_bg_color_dark: 0x60FFFFFF
