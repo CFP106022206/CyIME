@@ -60,17 +60,32 @@ for s in data["shapes"]:
 fg.append("</vector>\n")
 mono.append("</vector>\n")
 
-bg = data["bg"]
+# Background is drawn in a 108 viewport: sketch coordinate v maps to v * 72 / 1254 + 18.
+def dp(v):
+    return v * 72 / 1254 + 18
+
+
+def bg_path(path, g):
+    (x1, y1), (x2, y2) = g["start"], g["end"]
+    out = ['    <path android:pathData="%s">\n' % path,
+           '        <aapt:attr name="android:fillColor">\n'
+           '            <gradient android:type="linear" android:startX="%.2f" android:startY="%.2f" '
+           'android:endX="%.2f" android:endY="%.2f">\n' % (dp(x1), dp(y1), dp(x2), dp(y2))]
+    for color, offset in g["stops"]:
+        out.append('                <item android:offset="%s" android:color="%s" />\n' % (offset, argb(color)))
+    out.append('            </gradient>\n        </aapt:attr>\n    </path>\n')
+    return out
+
+
+# Light half: everything with x + y >= split (in 108 space the line keeps its 45 degrees).
+s = data["split"] * 72 / 1254 + 36
 bgx = [HEAD, '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
        '    xmlns:aapt="http://schemas.android.com/aapt"\n'
        '    android:width="108dp" android:height="108dp"\n'
-       '    android:viewportWidth="108" android:viewportHeight="108">\n'
-       '    <path android:pathData="M0,0 L108,0 L108,108 L0,108 Z">\n'
-       '        <aapt:attr name="android:fillColor">\n'
-       '            <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="108" android:endY="108">\n']
-for color, offset in bg["stops"]:
-    bgx.append('                <item android:offset="%s" android:color="%s" />\n' % (offset, argb(color)))
-bgx.append('            </gradient>\n        </aapt:attr>\n    </path>\n</vector>\n')
+       '    android:viewportWidth="108" android:viewportHeight="108">\n']
+bgx += bg_path("M0,0 L108,0 L108,108 L0,108 Z", data["bg"])
+bgx += bg_path("M108,%.2f L108,108 L%.2f,108 Z" % (s - 108, s - 108), data["bg_light"])
+bgx.append('</vector>\n')
 
 open(out + "/drawable/cyime_mod_icon_foreground.xml", "w").write("".join(fg))
 open(out + "/drawable/cyime_mod_icon_monochrome.xml", "w").write("".join(mono))

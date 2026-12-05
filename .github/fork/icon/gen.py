@@ -74,12 +74,16 @@ tri_left = rounded([(96, 476), (360, 690), (176, 868), (96, 790)], [48, 34, 30, 
 shape("tri_left", tri_left, [("#E6FFF9", 0), ("#A7F4E4", 0.55), ("#6FE4CD", 1)], (110, 520), (330, 820))
 
 tri_bottom = rounded([(526, 822), (762, 1106), (340, 1106)], [38, 46, 42])
-shape("tri_bottom", tri_bottom, [("#EEFFFB", 0), ("#A9F3E3", 0.5), ("#5FE0C7", 1)], (380, 1090), (740, 980))
+# On the light half: more saturated than the other triangles so its pale corner does not melt into the background.
+shape("tri_bottom", tri_bottom, [("#B4F5E4", 0), ("#7FEBD3", 0.5), ("#3ADBBA", 1)], (380, 1090), (740, 980))
 
 ORDER = ["ribbon_ul", "ribbon_lr", "ribbon_ll", "para_r", "tri_top", "tri_left", "tri_bottom"]
 shapes.sort(key=lambda s: ORDER.index(s["name"]))
 
-BG = {"stops": [("#16243B", 0), ("#0A1020", 0.55), ("#05080F", 1)], "start": (0, 0), "end": (1254, 1254)}
+# Background: split along a diagonal from upper right to lower left (x + y = SPLIT), dark above, light below.
+SPLIT = 1310
+BG = {"stops": [("#1A1E2A", 0), ("#0A0C12", 0.5), ("#040507", 1)], "start": (0, 0), "end": (900, 900)}
+BG_LIGHT = {"stops": [("#F9FAFD", 0), ("#EDEFF4", 0.6), ("#E3E6EE", 1)], "start": (700, 700), "end": (1254, 1254)}
 
 svg = ['<svg xmlns="http://www.w3.org/2000/svg" width="1254" height="1254" viewBox="0 0 1254 1254"><defs>']
 
@@ -93,13 +97,16 @@ def grad(gid, g):
 
 
 svg.append(grad("bg", BG))
+svg.append(grad("bg_light", BG_LIGHT))
+svg.append('<clipPath id="card"><rect width="1254" height="1254" rx="250"/></clipPath>')
 for s in shapes:
     svg.append(grad("g_" + s["name"], s))
 svg.append("</defs>")
 svg.append('<rect width="1254" height="1254" rx="250" fill="url(#bg)"/>')
+svg.append('<polygon clip-path="url(#card)" fill="url(#bg_light)" points="1254,%d 1254,1254 %d,1254"/>' % (SPLIT - 1254, SPLIT - 1254))
 for s in shapes:
     svg.append('<path d="%s" fill="url(#g_%s)"/>' % (s["d"], s["name"]))
 svg.append("</svg>")
 open(OUT + "/icon.svg", "w").write("\n".join(svg))
-json.dump({"bg": BG, "shapes": shapes}, open(OUT + "/paths.json", "w"), indent=1)
+json.dump({"bg": BG, "bg_light": BG_LIGHT, "split": SPLIT, "shapes": shapes}, open(OUT + "/paths.json", "w"), indent=1)
 print("ok")

@@ -6,10 +6,19 @@
     android:viewportWidth="108" android:viewportHeight="108">
     <path android:pathData="M0,0 L108,0 L108,108 L0,108 Z">
         <aapt:attr name="android:fillColor">
-            <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="108" android:endY="108">
-                <item android:offset="0" android:color="#FF16243B" />
-                <item android:offset="0.55" android:color="#FF0A1020" />
-                <item android:offset="1" android:color="#FF05080F" />
+            <gradient android:type="linear" android:startX="18.00" android:startY="18.00" android:endX="69.67" android:endY="69.67">
+                <item android:offset="0" android:color="#FF1A1E2A" />
+                <item android:offset="0.5" android:color="#FF0A0C12" />
+                <item android:offset="1" android:color="#FF040507" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M108,3.22 L108,108 L3.22,108 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="58.19" android:startY="58.19" android:endX="90.00" android:endY="90.00">
+                <item android:offset="0" android:color="#FFF9FAFD" />
+                <item android:offset="0.6" android:color="#FFEDEFF4" />
+                <item android:offset="1" android:color="#FFE3E6EE" />
             </gradient>
         </aapt:attr>
     </path>

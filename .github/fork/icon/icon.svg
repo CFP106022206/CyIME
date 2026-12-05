@@ -1,14 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1254" height="1254" viewBox="0 0 1254 1254"><defs>
-<linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1254" y2="1254"><stop offset="0" stop-color="#16243B"/><stop offset="0.55" stop-color="#0A1020"/><stop offset="1" stop-color="#05080F"/></linearGradient>
+<linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="900" y2="900"><stop offset="0" stop-color="#1A1E2A"/><stop offset="0.5" stop-color="#0A0C12"/><stop offset="1" stop-color="#040507"/></linearGradient>
+<linearGradient id="bg_light" gradientUnits="userSpaceOnUse" x1="700" y1="700" x2="1254" y2="1254"><stop offset="0" stop-color="#F9FAFD"/><stop offset="0.6" stop-color="#EDEFF4"/><stop offset="1" stop-color="#E3E6EE"/></linearGradient>
+<clipPath id="card"><rect width="1254" height="1254" rx="250"/></clipPath>
 <linearGradient id="g_ribbon_ul" gradientUnits="userSpaceOnUse" x1="230" y1="330" x2="640" y2="330"><stop offset="0" stop-color="#3BF2D0"/><stop offset="0.45" stop-color="#1FD8B6"/><stop offset="1" stop-color="#03201E"/></linearGradient>
 <linearGradient id="g_ribbon_lr" gradientUnits="userSpaceOnUse" x1="590" y1="930" x2="1000" y2="930"><stop offset="0" stop-color="#03201E"/><stop offset="0.55" stop-color="#19D6B3"/><stop offset="1" stop-color="#4AF5D6"/></linearGradient>
 <linearGradient id="g_ribbon_ll" gradientUnits="userSpaceOnUse" x1="230" y1="760" x2="360" y2="980"><stop offset="0" stop-color="#02201D"/><stop offset="0.5" stop-color="#0BAE95"/><stop offset="1" stop-color="#16DDB8"/></linearGradient>
 <linearGradient id="g_para_r" gradientUnits="userSpaceOnUse" x1="860" y1="400" x2="1090" y2="840"><stop offset="0" stop-color="#36F4D2"/><stop offset="0.6" stop-color="#0FCFAE"/><stop offset="1" stop-color="#1AE3BF"/></linearGradient>
 <linearGradient id="g_tri_top" gradientUnits="userSpaceOnUse" x1="840" y1="160" x2="600" y2="420"><stop offset="0" stop-color="#E9FFFA"/><stop offset="0.5" stop-color="#B5F6E8"/><stop offset="1" stop-color="#8AEBD7"/></linearGradient>
 <linearGradient id="g_tri_left" gradientUnits="userSpaceOnUse" x1="110" y1="520" x2="330" y2="820"><stop offset="0" stop-color="#E6FFF9"/><stop offset="0.55" stop-color="#A7F4E4"/><stop offset="1" stop-color="#6FE4CD"/></linearGradient>
-<linearGradient id="g_tri_bottom" gradientUnits="userSpaceOnUse" x1="380" y1="1090" x2="740" y2="980"><stop offset="0" stop-color="#EEFFFB"/><stop offset="0.5" stop-color="#A9F3E3"/><stop offset="1" stop-color="#5FE0C7"/></linearGradient>
+<linearGradient id="g_tri_bottom" gradientUnits="userSpaceOnUse" x1="380" y1="1090" x2="740" y2="980"><stop offset="0" stop-color="#B4F5E4"/><stop offset="0.5" stop-color="#7FEBD3"/><stop offset="1" stop-color="#3ADBBA"/></linearGradient>
 </defs>
 <rect width="1254" height="1254" rx="250" fill="url(#bg)"/>
+<polygon clip-path="url(#card)" fill="url(#bg_light)" points="1254,56 1254,1254 56,1254"/>
 <path d="M300,418 L600,418 Q628,418 645,401 L830,216 Q842,204 825,204 L430,204 Q405,204 388,221 L205,404 Q170,440 190,470 Q200,486 214,492 Q222,494 221,482 Q218,452 238,433 Q256,418 300,418 Z" fill="url(#g_ribbon_ul)"/>
 <path d="M906,836 L606,836 Q578,836 561,853 L388,1026 Q376,1038 393,1038 L760,1038 Q785,1038 802,1021 L985,838 Q1012,808 996,786 Q986,772 973,770 Q964,770 965,782 Q964,806 946,822 Q930,836 906,836 Z" fill="url(#g_ribbon_lr)"/>
 <path d="M150,690 L362,690 L362,958 Q362,1016 318,1003 Q300,996 288,984 L120,820 Z" fill="url(#g_ribbon_ll)"/>
