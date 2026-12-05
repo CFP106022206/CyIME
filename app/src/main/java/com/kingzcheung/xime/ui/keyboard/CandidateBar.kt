@@ -289,6 +289,9 @@ fun CandidateBar(
     val configuration = LocalConfiguration.current
     val isLandscape = !isFloatingMode && configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val horizontalPadding = 8.dp
+    // fork（ios-look）：左边按键盘最左键帽的左缘留（候选栏放大时换回候选栏自己的 dp），第一个候选的选中框、拼音气泡和左栏齐平。
+    val barStartPadding = KeyboardKeyEdge.startDp.floatValue.takeIf { it.isFinite() && !isFloatingMode }
+        ?.let { (it / LocalCandidateBarScale.current).dp } ?: horizontalPadding
     val context = LocalContext.current
 
     // Toolbar and keys share the selected keyboard palette, including in previews.
@@ -574,7 +577,7 @@ fun CandidateBar(
             .fillMaxWidth()
             .then(if (state is CandidateBarState.ClipboardDisplay) Modifier.heightIn(min = 44.dp)
                 else Modifier.height(44.dp))
-            .padding(horizontal = horizontalPadding)
+            .padding(start = barStartPadding, end = horizontalPadding)
             // 玻璃太薄时字和图标垫反色光晕，宿主是黑是白都看得清（用户 10-31 黑色背景截图）。
             .glassTextHalo(textSurface?.halo),
         verticalArrangement = Arrangement.Center,
@@ -601,7 +604,7 @@ fun CandidateBar(
         val rowDensity = LocalDensity.current
         var toolbarRowWidth by remember { mutableStateOf(0.dp) }
         val effectiveRowWidth = if (toolbarRowWidth > 0.dp) toolbarRowWidth
-            else with(rowDensity) { (barWidthPx - 2 * horizontalPadding.roundToPx()).coerceAtLeast(0).toDp() }
+            else with(rowDensity) { (barWidthPx - horizontalPadding.roundToPx() - barStartPadding.roundToPx()).coerceAtLeast(0).toDp() }
         // 联想态不放收起键盘按钮，最右只有展开按钮（用户 11-02）。
         val idleToolbarCell = if (inlineSuggestions.isEmpty() && effectiveRowWidth > 0.dp) {
             val gap = splitGapX?.let { (l, r) -> with(rowDensity) { (r - l).toDp() } } ?: 0.dp
@@ -1797,7 +1800,7 @@ private fun PreeditPreview(text: String, visuals: CandidateBarVisuals, onEdit: (
         // 气泡内容最少 44dp 高、上下各留 6dp，真正的底色块在中间，圆角 4dp（见下面 PreeditLabel）。
         val inset = with(density) { 6.dp.roundToPx() }
         PreeditBubbleBlur(bubbleBounds.value?.let { IntRect(it.left, it.top + inset, it.right, it.bottom - inset) },
-            glass.blurRadiusDp, with(density) { 4.dp.toPx() }, hidden)
+            glass.blurRadiusDp, with(density) { candidateHighlightCorner().toPx() }, hidden)
     }
     val origin = LocalPreeditOrigin.current
     val fontSp = PreeditStyle.FontSize.value

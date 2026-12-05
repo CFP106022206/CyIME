@@ -188,7 +188,7 @@ fun CandidatePage(
         KeyboardKeySpacingScope(Modifier.weight(1f).fillMaxWidth(), columns = qwerty?.columns ?: (5f * 3f / 3.4f),
             widthFraction = qwerty?.widthFraction ?: 1f,
             policy = if (qwerty != null) KeyVisualPolicy.Qwerty else KeyVisualPolicy.T9,
-            allowShrink = state.floating, applyGutter = true,
+            allowShrink = state.floating, applyGutter = true, reportKeyEdge = false,
             growthSpacing = spacing,
             // 和身后的键盘同一网格：分体时键盘不加宽，这里也不加宽。
             widenKeys = LocalKeyboardInputPreferences.current.wideKeys && qwerty?.split != true) { body ->

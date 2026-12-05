@@ -257,7 +257,7 @@ internal fun PreeditEditorBar(
                 val vertical = with(density) { (6.dp * t).roundToPx() }
                 PreeditBubbleBlur(editorBounds.value?.let {
                     IntRect(it.left + start, it.top + vertical, it.right - end, it.bottom - vertical)
-                }, glass.blurRadiusDp, with(density) { 4.dp.toPx() })
+                }, glass.blurRadiusDp, with(density) { candidateHighlightCorner().toPx() })
             }
             Popup(popupPositionProvider = position,
                 properties = PopupProperties(focusable = false, dismissOnBackPress = false, dismissOnClickOutside = false)) {

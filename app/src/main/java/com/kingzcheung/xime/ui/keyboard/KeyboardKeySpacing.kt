@@ -58,6 +58,14 @@ internal fun Modifier.bleedBottomIn(px: Int): Modifier = if (px <= 0) this else 
 }
 internal val KeyboardGridBottomMargin = 8.dp
 
+/**
+ * fork（ios-look）：主键盘最左键帽的左缘离键盘左边多远（真实 dp，= 留边 gutter + 键帽内缩）。
+ * 候选栏第一个候选的选中框、拼音气泡按它对齐，和九键左栏、26 键 q 键的左缘齐平。NaN＝还没有键盘报过。
+ */
+internal object KeyboardKeyEdge {
+    val startDp = androidx.compose.runtime.mutableFloatStateOf(Float.NaN)
+}
+
 
 
 /**
@@ -93,6 +101,8 @@ internal fun KeyboardKeySpacingScope(
     gridBottomMargin: Dp = KeyboardGridBottomMargin,
     /** 「加宽按键」：只作用于铺 gutter 的主键盘体（见 [KeyVisualPolicy.widened]）。 */
     widenKeys: Boolean = LocalKeyboardInputPreferences.current.wideKeys,
+    /** fork（ios-look）：把最左键帽的左缘报给候选栏（[KeyboardKeyEdge]）；展开候选页等不是键盘本身的不报。 */
+    reportKeyEdge: Boolean = applyGutter,
     content: @Composable (Modifier) -> Unit,
 ) {
     BoxWithConstraints(modifier) {
@@ -121,6 +131,9 @@ internal fun KeyboardKeySpacingScope(
             widthFraction = widthFraction,
             growthSpacing = growthSpacing,
         )
+        if (reportKeyEdge) SideEffect {
+            KeyboardKeyEdge.startDp.floatValue = metrics.gutterX + (metrics.insetX ?: KeyVisualPolicy.DeclaredDefaultGap)
+        }
         val bottomClearance = LocalFloatingBottomClearance.current
         val capInset = LocalFloatingKeyCapInset.current
         val outerScale = LocalFloatingContentScale.current
