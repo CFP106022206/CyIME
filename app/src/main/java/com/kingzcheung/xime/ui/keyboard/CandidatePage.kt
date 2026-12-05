@@ -754,7 +754,7 @@ private fun FlexRowDivider(color: Color) {
         modifier = Modifier
             .layoutId(FLEX_ROW_DIVIDER_ID)
             .width(1.dp)
-            .background(color)
+            .background(if (CANDIDATE_GAP_LINES) color else Color.Transparent)
     )
 }
 

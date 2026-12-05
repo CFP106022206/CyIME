@@ -842,7 +842,7 @@ fun CandidateBar(
                                 modifier = Modifier
                                     .width(1.dp)
                                     .height(20.dp)
-                                    .background(protectedVisuals.dividerColor.copy(alpha = 0.5f))
+                                    .background(if (CANDIDATE_GAP_LINES) protectedVisuals.dividerColor.copy(alpha = 0.5f) else Color.Transparent)
                                     .padding(horizontal = 4.dp)
                             )
                         }
@@ -1603,7 +1603,11 @@ internal fun candidateDividersShown(itemSpacing: androidx.compose.ui.unit.Dp, it
     itemSpacing + itemPadding * 2 >= CANDIDATE_DIVIDER_MIN_GAP
 
 /** 分隔竖线的颜色：候选文字色压到很淡，随主题；和展开页格子之间的竖线同一个颜色。 */
-internal fun candidateDividerColor(textColor: Color): Color = textColor.copy(alpha = 0.12f)
+internal fun candidateDividerColor(textColor: Color): Color =
+    if (CANDIDATE_GAP_LINES) textColor.copy(alpha = 0.12f) else Color.Transparent
+
+/** fork（ios-look）：候选之间（候选栏、展开页）不画竖线，像 iOS；间隔照旧留着。 */
+internal const val CANDIDATE_GAP_LINES = false
 
 /**
  * 在这个候选左边那段 [spacing] 宽的间隔正中画竖线，约一个字高，上下居中。
