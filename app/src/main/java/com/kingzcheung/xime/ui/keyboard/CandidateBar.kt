@@ -1455,12 +1455,17 @@ fun CandidateItem(
     var magnifierPosition by remember(text) { mutableStateOf(androidx.compose.ui.geometry.Offset.Unspecified) }
     DisposableEffect(dropId) { onDispose { CandidateDropTargets.shared.remove(dropId) } }
     if (!interactive) SideEffect { CandidateDropTargets.shared.remove(dropId) }
+    // fork（ios-look）：选中框上下各高 CANDIDATE_HIGHLIGHT_GROW / 2（不超过候选栏高减 4dp），字和角标点的位置不变，
+    // 8dp 圆角不再切到右上角的「打过的词」小圆点。两行的长候选照旧。
+    val baseHeight = candidateItemHeight(fontSize)
+    val grow = if (fit?.twoLines == true) 0.dp
+        else (LocalCandidateRowHeight.current - 4.dp - baseHeight).coerceIn(0.dp, CANDIDATE_HIGHLIGHT_GROW)
     Row(
         modifier = modifier
             .then(if (interactive) Modifier.onGloballyPositioned {
                 CandidateDropTargets.shared.put(dropId, dragSpace.bounds(it)) { currentClick() } } else Modifier)
-            .height(if (fit?.twoLines == true) maxOf(candidateItemHeight(fontSize), LocalCandidateRowHeight.current - 4.dp)
-                else candidateItemHeight(fontSize))
+            .height(if (fit?.twoLines == true) maxOf(baseHeight, LocalCandidateRowHeight.current - 4.dp)
+                else baseHeight + grow)
             .clip(RoundedCornerShape(candidateHighlightCorner()))
             .background(
                 if (isSelected && selectionFill) accentColor.copy(alpha = 0.2f)
@@ -1471,7 +1476,7 @@ fun CandidateItem(
                 onClick = onClick,
                 onLongClick = if (onSentenceSelection == null) onLongClick else null
             ) else Modifier)
-            .padding(horizontal = horizontalPadding, vertical = CANDIDATE_ITEM_VERTICAL_PADDING),
+            .padding(horizontal = horizontalPadding, vertical = CANDIDATE_ITEM_VERTICAL_PADDING + grow / 2),
         verticalAlignment = Alignment.CenterVertically
     ) {
         val textSize = fit?.fontSize ?: fontSize
@@ -1607,13 +1612,13 @@ internal fun candidateDividerColor(textColor: Color): Color =
     if (CANDIDATE_GAP_LINES) textColor.copy(alpha = 0.12f) else Color.Transparent
 
 /**
- * fork（ios-look）：候选选中底色、拼音气泡的圆角跟按键圆角走，按 [CANDIDATE_HIGHLIGHT_CORNER_SCALE] 收小
- * （框比键帽矮，同样的圆角显得圆；按键 10dp → 7dp）。上游写死 4～6dp。
+ * fork（ios-look）：候选选中底色、拼音气泡的圆角跟按键圆角走，按字母键换算（按键 10dp → 8dp）。上游写死 4～6dp。
+ * 选中框另外加高 [CANDIDATE_HIGHLIGHT_GROW]，免得圆角显得太圆、切到角标点。
  */
 internal fun candidateHighlightCorner(): androidx.compose.ui.unit.Dp =
-    com.kingzcheung.xime.settings.KeysConfigHelper.getKeyboardKeyConfig().cornerRadius.dp * CANDIDATE_HIGHLIGHT_CORNER_SCALE
+    letterKeyCorner(com.kingzcheung.xime.settings.KeysConfigHelper.getKeyboardKeyConfig().cornerRadius.dp)
 
-internal const val CANDIDATE_HIGHLIGHT_CORNER_SCALE = 0.7f
+internal val CANDIDATE_HIGHLIGHT_GROW = 8.dp
 
 /** fork（ios-look）：候选之间（候选栏、展开页）不画竖线，像 iOS；间隔照旧留着。 */
 internal const val CANDIDATE_GAP_LINES = false
