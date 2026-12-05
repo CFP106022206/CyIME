@@ -125,7 +125,8 @@ keyboard:
   # 各键盘可单独覆盖（可选），键盘名：qwerty / t9 / number / stroke / symbol / japanese_kana
   # 例如：t9: { spacing_x: 8, spacing_y: 8 }
   key:
-    corner_radius: 8
+    # fork（ios-look）：8 → 10，接近 iOS 键帽（「大圆角」12 又太圆）；阴影圆角同改，九键左栏等按它裁切。
+    corner_radius: 10
 
   # ── 按键阴影（可选，不设置则使用默认值）──
   # enabled:            是否启用阴影
@@ -133,6 +134,7 @@ keyboard:
   shadow:
     enabled: true
     elevation: 1
+    shape_radius: 10
 
   # ── 字体配置（可选，配置为空时使用系统默认字体）──
   # 字体路径查找规则：
