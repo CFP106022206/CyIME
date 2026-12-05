@@ -19,6 +19,8 @@ data class KeyboardPalette(
     val surface: Color = background,
     /** 回车键面是发送、搜索、前往、完成时的底色；null 时和普通回车一样（见 [KeyboardColorScheme.enterActionKeyLight]）。 */
     val enterAction: Color? = null,
+    /** fork（ios-look）：按下时键面变暗（像 iOS），不画主题色的按下光晕和细边。只有 iOS 纯色开。 */
+    val pressDarkens: Boolean = false,
 )
 
 fun resolveKeyboardPalette(themeId: String, dark: Boolean): KeyboardPalette {
@@ -45,6 +47,7 @@ fun resolveKeyboardPalette(themeId: String, dark: Boolean): KeyboardPalette {
         enterAction = KeyboardThemes.getEnterActionKeyColor(themeId, dark)?.let { default ->
             if (themeId == IosSolidTheme.ID) com.kingzcheung.xime.settings.IosEnterActionColors.color(dark) ?: default else default
         },
+        pressDarkens = themeId == IosSolidTheme.ID,
     )
 }
 

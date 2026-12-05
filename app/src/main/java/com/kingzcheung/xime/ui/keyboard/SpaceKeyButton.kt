@@ -137,7 +137,7 @@ fun SpaceKeyButton(
     val keyFill = frostedKeyColor(
         backgroundColor, textColor, frostedGlass,
         legacyStateColor = if (pressed) backgroundColor.copy(alpha = 0.7f) else backgroundColor,
-        pressed = pressed,
+        pressed = pressed, pressDarkens = keyPressDarkens(),
     )
     // 上滑取消的提示只在麦克风真开着时显示（语音总开关关着时长按不会开麦）。
     val showVoiceCancel = voiceHolding && isVoiceMode

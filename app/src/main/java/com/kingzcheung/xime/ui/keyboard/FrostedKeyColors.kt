@@ -20,7 +20,12 @@ internal fun frostedKeyColor(
     opacityScale: Float = 1f,
     /** 白色玻璃的功能键再深一档（见 [glassFunctionKeyDepth]）；其他键为 1。 */
     functionDepth: Float = 1f,
+    /** fork（ios-look）：按下变暗而不是向文字色靠（见 [keyPressDarkens]）。 */
+    pressDarkens: Boolean = false,
 ): Color {
+    if (pressed && pressDarkens) return darkenPressedKey(
+        frostedKeyColor(background, foreground, config, legacyStateColor, pressed = false, highlighted = highlighted,
+            opacityScale = opacityScale, functionDepth = functionDepth), foreground)
     // 非玻璃主题的按下反馈也统一：键面向本键文字色靠一点（深色主题变亮、浅色主题变暗），
     // 不再有的键加深 10%、有的 20%、有的变透明 70%。高亮、禁用等其他状态仍用各自的 legacyStateColor。
     if (!config.enabled) return if (pressed) lerp(background, foreground.copy(alpha = background.alpha), PRESSED_KEY_TINT) else legacyStateColor
@@ -45,6 +50,29 @@ internal fun frostedKeyColor(
     // Frosted material owns its opacity independently of an imported theme's alpha.
     // Disabled controls and transparent hit regions can explicitly scale the material.
     return tint.copy(alpha = opacity * opacityScale.coerceIn(0f, 1f))
+}
+
+/** fork（ios-look）：这套主题按下键时键面变暗（iOS 那样），不发光。 */
+@androidx.compose.runtime.Composable
+internal fun keyPressDarkens(): Boolean = com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current?.pressDarkens == true
+
+/**
+ * fork（ios-look）：按下变暗的程度：整块键（连同透过玻璃看到的后面）盖一层这么浓的黑。
+ * iOS 深色 #464646 按下约 #2C2C2C（0.35）；浅色白键按下约 #CCCCCC（0.2）。
+ */
+internal const val IOS_PRESS_DARKEN_DARK = 0.35f
+internal const val IOS_PRESS_DARKEN_LIGHT = 0.2f
+
+/**
+ * 在键面色上叠一层黑（浓度见上），合成一个颜色：玻璃下键面半透明时，看到的整块（键面和透出来的后面）一起按比例变暗，
+ * 和真的在上面盖一层黑一样。浅字（深色外观）用 [IOS_PRESS_DARKEN_DARK]，深字用 [IOS_PRESS_DARKEN_LIGHT]。
+ */
+internal fun darkenPressedKey(fill: Color, foreground: Color): Color {
+    val black = if (foreground.luminance() > 0.5f) IOS_PRESS_DARKEN_DARK else IOS_PRESS_DARKEN_LIGHT
+    val alpha = 1f - (1f - fill.alpha) * (1f - black)
+    if (alpha <= 0f) return fill
+    val keep = fill.alpha * (1f - black) / alpha
+    return Color(fill.red * keep, fill.green * keep, fill.blue * keep, alpha)
 }
 
 /** 键帽最亮通道低于此值视为近黑（#29292B 以下）；其他主题的深色键帽都高于此值。 */

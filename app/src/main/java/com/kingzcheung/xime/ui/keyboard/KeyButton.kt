@@ -229,7 +229,7 @@ fun KeyButton(
                 else backgroundColor,
                 pressed = isPressed, highlighted = isHighlighted,
                 opacityScale = glassFunctionKeyScale(backgroundColor),
-                functionDepth = glassFunctionKeyDepth(backgroundColor),
+                functionDepth = glassFunctionKeyDepth(backgroundColor), pressDarkens = keyPressDarkens(),
             )).keyHeldHighlight(isPressed),
                 // 键缝动效的长按进度：这个键有长按动作才画。
                 gapLightHoldMillis = keyActions.longPressDelayMillis(
@@ -746,7 +746,7 @@ fun SwipeableKeyButton(
                 else resolvedBackground,
                 pressed = pressedLook, highlighted = isHighlighted,
                 opacityScale = glassFunctionKeyScale(resolvedBackground),
-                functionDepth = glassFunctionKeyDepth(resolvedBackground),
+                functionDepth = glassFunctionKeyDepth(resolvedBackground), pressDarkens = keyPressDarkens(),
             )).keyHeldHighlight(pressedLook),
                 // 键缝动效的长按进度：按这个键实际生效的那套手势算（角标长按、长按菜单、九键数字），没有长按就不画。
                 gapLightHoldMillis = effectiveActions.longPressDelayMillis(
@@ -1120,7 +1120,7 @@ fun IconKeyButton(
                 else backgroundColor,
                 pressed = isPressed, highlighted = isHighlighted,
                 opacityScale = glassFunctionKeyScale(backgroundColor),
-                functionDepth = glassFunctionKeyDepth(backgroundColor),
+                functionDepth = glassFunctionKeyDepth(backgroundColor), pressDarkens = keyPressDarkens(),
             )), materialLevel = com.kingzcheung.xime.ui.theme.MaterialLevel.RAISED, gapLight = gapLight,
                 gapLightTrigger = gapLightTrigger),
         contentAlignment = Alignment.Center
@@ -1246,7 +1246,7 @@ fun SwipeableIconKeyButton(
             else if (isHighlighted) backgroundColor.copy(alpha = .8f) else backgroundColor,
         pressed = isPressed, highlighted = isHighlighted,
         opacityScale = glassFunctionKeyScale(backgroundColor),
-        functionDepth = glassFunctionKeyDepth(backgroundColor))
+        functionDepth = glassFunctionKeyDepth(backgroundColor), pressDarkens = keyPressDarkens())
     val feedbackColors = keyFlickFeedbackColors(baseFill, iconColor,
         com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current?.accent ?: androidx.compose.material3.MaterialTheme.colorScheme.primary,
         feedback, flickPreview?.progress ?: 0f, frostedGlass.enabled)

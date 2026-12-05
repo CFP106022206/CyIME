@@ -1370,7 +1370,7 @@ internal fun ResetKey(
             .background(frostedKeyColor(
                 backgroundColor, textColor, frostedGlass,
                 legacyStateColor = if (isPressed) backgroundColor.copy(alpha = 0.7f) else backgroundColor,
-                pressed = isPressed,
+                pressed = isPressed, pressDarkens = keyPressDarkens(),
             ))), contentAlignment = Alignment.Center
     ) {
         val contentScale = keyContentScale(maxWidth.value, maxHeight.value)

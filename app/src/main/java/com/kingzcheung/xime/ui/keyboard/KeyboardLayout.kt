@@ -1936,7 +1936,7 @@ internal fun ShiftCapsKeyButton(
         else if (shiftMode == ShiftMode.SINGLE) darkenColor(backgroundColor, 0.1f)
         else backgroundColor,
         opacityScale = glassFunctionKeyScale(backgroundColor),
-        functionDepth = glassFunctionKeyDepth(backgroundColor))
+        functionDepth = glassFunctionKeyDepth(backgroundColor), pressDarkens = keyPressDarkens())
 
     Box(
         modifier = modifier

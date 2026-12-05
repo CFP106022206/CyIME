@@ -333,7 +333,7 @@ private fun SymbolButton(
             .padding(scaledKeyVisualPadding())
             .keyGlow(Modifier.clip(RoundedCornerShape(LocalKeyCornerRadius.current))
                 .background(frostedKeyColor(backgroundColor, textColor,
-                    LocalKeyboardInputPreferences.current.frostedGlass, pressed = isPressed))),
+                    LocalKeyboardInputPreferences.current.frostedGlass, pressed = isPressed, pressDarkens = keyPressDarkens()))),
         contentAlignment = Alignment.Center
     ) {
         Text(

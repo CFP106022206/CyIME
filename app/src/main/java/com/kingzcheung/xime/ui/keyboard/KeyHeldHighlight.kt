@@ -17,6 +17,8 @@ internal fun Modifier.keyHeldHighlight(held: Boolean): Modifier {
     val accent = LocalKeyboardPalette.current?.accent ?: MaterialTheme.colorScheme.primary
     val radius = LocalKeyCornerRadius.current
     if (!held) return this
+    // fork（ios-look）：iOS 纯色按下只变暗（见 frostedKeyColor 的 pressDarkens），不画这层光晕和细边。
+    if (LocalKeyboardPalette.current?.pressDarkens == true) return this
     return drawBehind {
         drawRoundRect(accent.copy(alpha = 0.18f), cornerRadius = CornerRadius(radius.toPx()))
         val stroke = 1.dp.toPx()
