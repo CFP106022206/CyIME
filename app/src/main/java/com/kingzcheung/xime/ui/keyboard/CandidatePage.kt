@@ -882,7 +882,8 @@ private fun CandidatePagingButton(
         BoxWithConstraints(modifier.semantics(mergeDescendants = true) { if (!enabled) disabled() }) {
             val padding = scaledKeyVisualPadding()
             val capHeight = (maxHeight - padding.calculateTopPadding() - padding.calculateBottomPadding()).coerceAtLeast(0.dp)
-            val radius = minOf(14.dp * keyContentScale(maxWidth.value, capHeight.value), minOf(maxWidth, capHeight) * .3f)
+            // 和下面键盘的键同一个圆角（按键形状、xime.yaml 圆角都已算进去）；原来写死 14dp，比旁边的退格、回车圆得多。
+            val radius = LocalKeyCornerRadius.current
             val iconSize = keyIconSizeDp(maxWidth.value, capHeight.value, 20f).dp
             RailKey(onClick, keyBg, foreground, Modifier.fillMaxSize(), enabled,
                 cornerRadius = radius, visualPadding = padding) {
