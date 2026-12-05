@@ -586,7 +586,7 @@ private fun CandidatePageItem(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(candidateHighlightCorner()))
             .background(if (isPressed) textColor.copy(alpha = 0.12f) else Color.Transparent)
             .tolerantClick(
                 showRipple = false,

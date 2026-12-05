@@ -1461,7 +1461,7 @@ fun CandidateItem(
                 CandidateDropTargets.shared.put(dropId, dragSpace.bounds(it)) { currentClick() } } else Modifier)
             .height(if (fit?.twoLines == true) maxOf(candidateItemHeight(fontSize), LocalCandidateRowHeight.current - 4.dp)
                 else candidateItemHeight(fontSize))
-            .clip(RoundedCornerShape(5.dp))
+            .clip(RoundedCornerShape(candidateHighlightCorner()))
             .background(
                 if (isSelected && selectionFill) accentColor.copy(alpha = 0.2f)
                 else Color.Transparent
@@ -1605,6 +1605,10 @@ internal fun candidateDividersShown(itemSpacing: androidx.compose.ui.unit.Dp, it
 /** 分隔竖线的颜色：候选文字色压到很淡，随主题；和展开页格子之间的竖线同一个颜色。 */
 internal fun candidateDividerColor(textColor: Color): Color =
     if (CANDIDATE_GAP_LINES) textColor.copy(alpha = 0.12f) else Color.Transparent
+
+/** fork（ios-look）：候选选中底色的圆角跟按键圆角走（按字母键换算，框比九键键帽矮），上游写死 5dp。 */
+internal fun candidateHighlightCorner(): androidx.compose.ui.unit.Dp =
+    letterKeyCorner(com.kingzcheung.xime.settings.KeysConfigHelper.getKeyboardKeyConfig().cornerRadius.dp)
 
 /** fork（ios-look）：候选之间（候选栏、展开页）不画竖线，像 iOS；间隔照旧留着。 */
 internal const val CANDIDATE_GAP_LINES = false
@@ -2340,6 +2344,7 @@ internal fun FixedCandidateStrip(
         }
     }
     val highlightAccent = visuals.accentColor
+    val highlightCorner = candidateHighlightCorner()
     val associationFocus = associationHighlight?.takeIf { candidates.isEmpty() }
     val highlightVisible = candidates.isNotEmpty() || associationFocus in associations.indices
     // 候选栏里这条铺满栏高（见 candidateGapTaps），候选照旧上下居中。
@@ -2349,7 +2354,7 @@ internal fun FixedCandidateStrip(
             val rect = highlightBox.value
             if (highlightShown && highlightVisible && focusedOnScreen && CandidateDropTargets.shared.hoveredBounds == null && rect.width > 0f)
                 drawRoundRect(highlightAccent.copy(alpha = 0.2f), rect.topLeft - stripRootOrigin, rect.size,
-                    androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()))
+                    androidx.compose.ui.geometry.CornerRadius(highlightCorner.toPx()))
         }, contentAlignment = Alignment.CenterStart) {
         // 中缝在本条内的位置（像素）；未测到位置前按整条排。
         val localGap = gapWindowX?.takeUnless { stripOriginX.isNaN() }?.let { (l, r) ->
@@ -2734,6 +2739,7 @@ private const val CANDIDATE_SLIDE_MS = 120
 private fun Modifier.shiftDragOverlay(rootOrigin: () -> androidx.compose.ui.geometry.Offset, accent: Color): Modifier {
     val drops = CandidateDropTargets.shared
     val hovered = drops.hoveredBounds
+    val corner = candidateHighlightCorner()
     // 底色和选中候选一样（强调色两成、5dp 圆角），不加边框；第一次指到候选时直接出现，之后换候选时滑过去。
     val box = remember { androidx.compose.animation.core.Animatable(androidx.compose.ui.geometry.Rect.Zero,
         androidx.compose.ui.geometry.Rect.VectorConverter) }
@@ -2749,7 +2755,7 @@ private fun Modifier.shiftDragOverlay(rootOrigin: () -> androidx.compose.ui.geom
         val rect = box.value
         if (drops.hoveredBounds != null && rect.width > 0f) {
             drawRoundRect(accent.copy(alpha = 0.2f), rect.topLeft - origin, rect.size,
-                androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()))
+                androidx.compose.ui.geometry.CornerRadius(corner.toPx()))
         }
         drops.dragLine?.let { (from, to) ->
             clipRect {
