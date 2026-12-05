@@ -796,6 +796,9 @@ fun CandidateBar(
                 SideEffect { associationsAllFit = allFit }
                 val rowAssociation = if (associationShown < displayAssociation.size)
                     displayAssociation.subList(0, associationShown) else displayAssociation
+                // fork（ios-look）：候选换了的时间，滑动时新露出来的候选据此不淡入（CandidateFade.kt）。
+                val listChangedAt = remember(displayCandidates, displayAssociation) { android.os.SystemClock.uptimeMillis() }
+                androidx.compose.runtime.CompositionLocalProvider(LocalCandidateListChangedAt provides listChangedAt) {
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
                     state = candidateListState,
@@ -873,6 +876,7 @@ fun CandidateBar(
                             horizontalPadding = candidateItemPadding,
                         )
                     }
+                }
                 }
             } }
 
@@ -1470,7 +1474,7 @@ fun CandidateItem(
     val baseHeight = candidateItemHeight(fontSize)
     val grow = if (fit?.twoLines == true) 0.dp
         else (LocalCandidateRowHeight.current - 4.dp - baseHeight).coerceIn(0.dp, CANDIDATE_HIGHLIGHT_GROW)
-    val fade = rememberCandidateFade(text) // fork（ios-look）：换字时淡入，见 CandidateFade.kt
+    val fade = rememberCandidateFade(text) // fork（ios-look）：新出现的字淡入，见 CandidateFade.kt
     Row(
         modifier = modifier
             .then(if (interactive) Modifier.onGloballyPositioned {
@@ -1498,7 +1502,7 @@ fun CandidateItem(
         Text(
             text = sentenceCandidateText(text, index, dragSelection, LocalSentenceCandidateHighlight.current, accentColor),
             modifier = (if (twoLineWidth != null) Modifier.width(with(LocalDensity.current) { twoLineWidth.toDp() })
-                else Modifier.candidateBaseline(textSize)).candidateFade(fade).then(if (interactive && onSentenceSelection != null && text.isNotEmpty()) Modifier
+                else Modifier.candidateBaseline(textSize)).candidateFade(fade) { textLayout }.then(if (interactive && onSentenceSelection != null && text.isNotEmpty()) Modifier
                 .magnifier(sourceCenter = { magnifierPosition })
                 .pointerInput(text) {
                 awaitEachGesture {
@@ -1563,7 +1567,6 @@ fun CandidateItem(
                     }
                     .size(with(LocalDensity.current) { learnedMarkSize(fontSize).toDp() })
                     .padding(with(LocalDensity.current) { (learnedMarkSize(fontSize) * 0.2f).toDp() })
-                    .candidateFade(fade)
                     .background(accentColor, androidx.compose.foundation.shape.CircleShape)
                     .testTag("candidate-learned:$index"),
             )
@@ -1572,10 +1575,14 @@ fun CandidateItem(
             // 后面跟着注释时让出角标那一点，免得压到注释。
             Spacer(modifier = Modifier.width(if (learned) learnedCommentGap(fontSize) else 3.dp))
             val commentColor = if (isSelected) selectedTextColor.copy(alpha = if (opaqueComment) 1f else 0.6f) else textColor.copy(alpha = if (opaqueComment) 1f else 0.5f)
+            val commentText = if (correction.isNotEmpty()) correctionAnnotatedString(correction, commentColor, LocalCorrectionFullScheme.current)
+                else androidx.compose.ui.text.AnnotatedString(comment)
+            val commentFade = rememberCandidateFade(commentText.text)
+            var commentLayout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
             Text(
-                text = if (correction.isNotEmpty()) correctionAnnotatedString(correction, commentColor, LocalCorrectionFullScheme.current)
-                    else androidx.compose.ui.text.AnnotatedString(comment),
-                modifier = Modifier.candidateBaseline(fontSize).candidateFade(fade),
+                text = commentText,
+                modifier = Modifier.candidateBaseline(fontSize).candidateFade(commentFade) { commentLayout },
+                onTextLayout = { commentLayout = it },
                 color = commentColor,
                 fontSize = (fontSize.value * 11f / 19f).sp,
                 fontWeight = FontWeight.Normal,
