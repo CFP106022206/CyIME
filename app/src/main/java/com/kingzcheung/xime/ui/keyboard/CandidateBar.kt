@@ -1601,9 +1601,8 @@ fun CandidateItem(
     val baseHeight = candidateItemHeight(fontSize)
     val grow = if (fit?.twoLines == true) 0.dp
         else (LocalCandidateRowHeight.current - 4.dp - baseHeight).coerceIn(0.dp, CANDIDATE_HIGHLIGHT_GROW)
-    // fork（ios-look）：新出现的字淡入，九键的第一个候选不淡，见 CandidateFade.kt。
-    val fadeSkipped = index == 0 && LocalCandidateFadeSkipsFirst.current
-    val fade = rememberCandidateFade(text, skip = fadeSkipped)
+    // fork（ios-look）：新出现的字淡入，见 CandidateFade.kt。
+    val fade = rememberCandidateFade(text)
     var fadeLayout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
     Row(
         modifier = modifier
@@ -1704,7 +1703,7 @@ fun CandidateItem(
             val commentColor = if (isSelected) foreground.copy(alpha = if (opaqueComment) 1f else 0.6f) else textColor.copy(alpha = if (opaqueComment) 1f else 0.5f)
             val commentText = if (correction.isNotEmpty()) correctionAnnotatedString(correction, commentColor, LocalCorrectionFullScheme.current)
                 else androidx.compose.ui.text.AnnotatedString(comment)
-            val commentFade = rememberCandidateFade(commentText.text, skip = fadeSkipped)
+            val commentFade = rememberCandidateFade(commentText.text)
             var commentLayout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
             Text(
                 text = commentText,

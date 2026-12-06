@@ -21,10 +21,10 @@ import androidx.compose.ui.text.style.ResolvedTextDirection
 /**
  * fork（ios-look）：候选里新出现的字淡入（像 iOS 的候选和纠错）。
  *
- * 每个候选位置记着上一次的字。字变了，只有和上次不同的那一截淡入：hel → hell 只淡 l，
- * 你 → 你好 只淡 好，原来就在的字不动，连续打字不闪。整个换成别的词时整个淡入；删字变短时不动。
+ * 每个候选位置记着上一次的字，第一次出现（原来没有候选）时整个淡入。之后只看字数：变长了，多出来的
+ * 那几个字（字母）淡入（你 → 你好 只淡 好，册 → 测试 也只淡 试，he → help 只淡 lp）；字数一样只是换了字，
+ * 或者变短，直接换、不淡。打字时候选几乎每键都换字，这样不闪。
  * 选中框底色不淡。滑动候选栏时新露出来的词不淡（见 [LocalCandidateListChangedAt]）。
- * 九键的第一个候选不淡（见 [LocalCandidateFadeSkipsFirst]）。
  * 只在绘制时改透明度，不重组、不重排。关掉改 [FORK_CANDIDATE_FADE]。
  */
 internal const val FORK_CANDIDATE_FADE = true
@@ -33,14 +33,11 @@ private const val CANDIDATE_FADE_MS = 180
 /** 候选换了以后这么久才第一次画出来的，算滑动露出来的，不淡。 */
 private const val CANDIDATE_SCROLL_GRACE_MS = 300L
 
-/** 九键时为 true：候选栏第一个候选不淡入（九键打字时首选几乎每键都变，淡入看着一直在闪）。由键盘按布局提供。 */
-internal val LocalCandidateFadeSkipsFirst = staticCompositionLocalOf { false }
-
 /** 候选栏的候选上次变的时间（[SystemClock.uptimeMillis]）；候选栏以外用到候选的地方是 null，照常淡入。 */
 internal val LocalCandidateListChangedAt = staticCompositionLocalOf<Long?> { null }
 
 internal class CandidateFade(
-    /** 前面这么多个字不淡（和上一次相同的那一截）。 */
+    /** 前面这么多个字不淡（上一次就有的字数）。 */
     val keep: Int,
     val alpha: Animatable<Float, AnimationVector1D>,
 ) {
@@ -48,16 +45,21 @@ internal class CandidateFade(
     val paint = Paint()
 }
 
-/** 一段候选文字（主字或注释）的淡入；[text] 是这一段要画的字，[skip] 为 true 时不淡。 */
+/** 一段候选文字（主字或注释）的淡入；[text] 是这一段要画的字。 */
 @Composable
-internal fun rememberCandidateFade(text: String, skip: Boolean = false): CandidateFade? {
+internal fun rememberCandidateFade(text: String): CandidateFade? {
     if (!FORK_CANDIDATE_FADE) return null
     val last = remember { arrayOfNulls<String>(1) }
     val changedAt = LocalCandidateListChangedAt.current
     val fade = remember(text) {
         val old = last[0]
         val keep = when {
-            old != null -> text.commonPrefixWith(old).length
+            old != null -> when {
+                text.length <= old.length -> text.length
+                // 不从一个生僻字（两个 UTF-16 单元）中间切开。
+                old.isNotEmpty() && text[old.length - 1].isHighSurrogate() -> old.length - 1
+                else -> old.length
+            }
             changedAt != null && SystemClock.uptimeMillis() - changedAt > CANDIDATE_SCROLL_GRACE_MS -> text.length
             else -> 0
         }
@@ -65,8 +67,7 @@ internal fun rememberCandidateFade(text: String, skip: Boolean = false): Candida
     }
     SideEffect { last[0] = text }
     LaunchedEffect(fade) { fade.alpha.animateTo(1f, tween(CANDIDATE_FADE_MS, easing = LinearOutSlowInEasing)) }
-    // 不淡时照样记着上一次的字，换回要淡的位置时只淡新出现的部分。
-    return fade.takeUnless { skip }
+    return fade
 }
 
 /**

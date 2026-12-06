@@ -1744,9 +1744,7 @@ fun KeyboardView(
                     val replacement = sentenceReplacement(owner)
                     SentenceCandidateHighlight(owner.sentence(replacement), owner.start, owner.start + replacement.length)
                 },
-                LocalCorrectionFullScheme provides correctionScheme.takeIf { !doublePinyinKeysShown },
-                // fork（ios-look）：九键时候选栏第一个候选不淡入（CandidateFade.kt）。
-                LocalCandidateFadeSkipsFirst provides (keyboardState is KeyboardLayoutState.T9Pinyin)) {
+                LocalCorrectionFullScheme provides correctionScheme.takeIf { !doublePinyinKeysShown }) {
             ScaledCandidateBar(candidateBarScaleState.floatValue) {
             CandidateBar(
                 modifier = Modifier.candidateStrokeGesture(candidatePageExpanded && !state.isAsciiMode &&
