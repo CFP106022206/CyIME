@@ -21,6 +21,13 @@ class T9CandidateMetricsTest {
         assertEquals(19f * 1.25f, tablet.pinyinFontSizeSp, 0.01f)
         assertEquals(SYMBOL_RAIL_BASE_SP * 1.25f, tablet.fontSizeSp, 0.01f)
     }
+    // fork（ios-look）：给了键帽字母字号时读音跟它走，不跟候选字；放不下时照旧缩。
+    @Test fun pinyinCanFollowTheKeyLetters() {
+        assertEquals(16f, t9CandidateMetrics(54f, 168f, 1f, 19f, 1f, keyLetterSp = 16f).pinyinFontSizeSp, 0.01f)
+        assertEquals(SYMBOL_RAIL_BASE_SP, t9CandidateMetrics(54f, 168f, 1f, 19f, 1f, keyLetterSp = 16f).fontSizeSp, 0.01f)
+        val bigText = t9CandidateMetrics(54f, 168f, 2f, 19f, 1f, keyLetterSp = 24f)
+        assertTrue(bigText.pinyinFontSizeSp * 2f * 1.4f <= bigText.rowHeightDp - 6f + 0.01f)
+    }
     @Test fun symbolsFollowTheSameSetting() {
         val small = t9CandidateMetrics(54f, 168f, 1f, 15f, 1f)
         val large = t9CandidateMetrics(54f, 168f, 1f, 22f, 1f)

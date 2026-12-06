@@ -616,9 +616,10 @@ private fun T9KeyboardContent(
                     t9SideSymbols
                 }
                 // One four-slot scale for letters and syllables, independent of option count.
+                val railScale = keyContentScale(maxWidth.value, maxHeight.value / 4f)
                 val metrics = t9CandidateMetrics(maxWidth.value, maxHeight.value,
-                    LocalDensity.current.fontScale, rememberCandidateTextSize().toFloat(),
-                    keyContentScale(maxWidth.value, maxHeight.value / 4f))
+                    LocalDensity.current.fontScale, rememberCandidateTextSize().toFloat(), railScale,
+                    t9KeyLetterSp(railScale, t9DigitFontSize.value))
                 val sample = rememberTextMeasurer().measure("shuang",
                     TextStyle(fontSize = metrics.fontSizeSp.sp, fontFamily = AppFonts.candidateFontFamily),
                     maxLines = 1, softWrap = false)

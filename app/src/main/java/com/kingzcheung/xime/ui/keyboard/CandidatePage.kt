@@ -973,8 +973,9 @@ private fun SizedExpandedLeftRail(state: CandidatePageState, callbacks: Candidat
         BoxWithConstraints(Modifier.weight(3f).fillMaxWidth().padding(scaledKeyVisualPadding())
             .clip(RoundedCornerShape(LocalKeyCornerRadius.current))
             .background(frostedKeyColor(keyBg, state.textColor, LocalKeyboardInputPreferences.current.frostedGlass))) {
+            val railScale = keyContentScale(maxWidth.value, maxHeight.value / 4f)
             val metrics = t9CandidateMetrics(maxWidth.value, maxHeight.value, LocalDensity.current.fontScale,
-                rememberCandidateTextSize().toFloat(), keyContentScale(maxWidth.value, maxHeight.value / 4f))
+                rememberCandidateTextSize().toFloat(), railScale, t9KeyLetterSp(railScale))
             val sample = androidx.compose.ui.text.rememberTextMeasurer().measure(if (state.choosingMergedLetter) "W" else "shuang",
                 TextStyle(fontSize = metrics.fontSizeSp.sp, fontFamily = AppFonts.candidateFontFamily),
                 maxLines = 1, softWrap = false)
