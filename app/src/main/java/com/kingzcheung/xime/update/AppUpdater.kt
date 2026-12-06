@@ -61,7 +61,8 @@ object AppUpdater {
      * 老人版是单独打的包，换成公开包会丢掉老人版的界面，不给更新入口。
      * 从 F-Droid 装的也不给：更新走商店（[storeManaged]）。
      */
-    val supported: Boolean get() = !BuildConfig.ELDER && !storeManaged
+    // fork（ios-look）：mod 包（包名加 .mod）也没有检查更新：官方新版不是这个包，点了会被引去装官方版。
+    val supported: Boolean get() = !BuildConfig.ELDER && !storeManaged && !BuildConfig.APPLICATION_ID.endsWith(".mod")
 
     /** 由 F-Droid 一类商店安装，见 [AppUpdateCatalog.isStoreInstaller]；进程启动时由 [init] 读一次。 */
     @Volatile
