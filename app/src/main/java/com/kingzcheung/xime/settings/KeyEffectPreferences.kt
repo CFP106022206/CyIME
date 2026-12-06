@@ -45,4 +45,14 @@ object KeyEffectPreferences {
     fun setAnimationEnabled(prefs: SharedPreferences, enabled: Boolean) {
         prefs.edit().putBoolean(ANIMATION, enabled).apply()
     }
+
+    /**
+     * fork（ios-look）：候选里新出现的字淡入（CandidateFade.kt）。fork 默认开；以后提给上游时默认关，
+     * 并像键帽回弹一样登记进性能开销、跟着性能档位走（PerformanceCosts / PerformanceProfile）。
+     */
+    const val CANDIDATE_FADE = "candidate_fade_enabled"
+    fun candidateFadeEnabled(prefs: SharedPreferences): Boolean = prefs.getBoolean(CANDIDATE_FADE, true)
+    fun setCandidateFadeEnabled(prefs: SharedPreferences, enabled: Boolean) {
+        prefs.edit().putBoolean(CANDIDATE_FADE, enabled).apply()
+    }
 }

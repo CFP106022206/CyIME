@@ -350,7 +350,7 @@ fun KeyEffectSettingsContent(
             item {
                 KeyVisualEffectSettings(
                     uiState, viewModel::setFaceLight, viewModel::setKeyAnimationEnabled,
-                    viewModel::setGapLightEnabled, viewModel::setGapLight,
+                    viewModel::setGapLightEnabled, viewModel::setGapLight, viewModel::setCandidateFadeEnabled,
                 )
             }
         }
@@ -364,6 +364,7 @@ internal fun KeyVisualEffectSettings(
     onAnimationChange: (Boolean) -> Unit,
     onGapLightChange: (Boolean) -> Unit,
     onGapLightConfigChange: (com.kingzcheung.xime.settings.KeyGapLightConfig) -> Unit,
+    onCandidateFadeChange: (Boolean) -> Unit,
 ) {
     val light = KeyFaceLight.from(state.keyHighlightEnabled, state.keyGlowEnabled)
     val gapLight = state.gapLight
@@ -386,6 +387,10 @@ internal fun KeyVisualEffectSettings(
             KeyVisualEffectToggle("键缝动效", "点按时光沿键缝扩散",
                 gapLight.enabled, onGapLightChange, PerformanceCosts.Item.KEY_GAP_LIGHT)
             if (gapLight.enabled) KeyGapLightDetailSettings(gapLight, onGapLightConfigChange)
+            Spacer(Modifier.height(12.dp))
+            // fork（ios-look）：候选淡入（CandidateFade.kt）。还没登记性能开销，不标开销。
+            KeyVisualEffectToggle("候选淡入", "候选里新出现的字淡入，字数不变只换字时直接换。系统关了动画时不淡。",
+                state.candidateFadeEnabled, onCandidateFadeChange, null)
             Spacer(Modifier.height(12.dp))
             Text("点按下方按键预览。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -417,14 +422,14 @@ internal fun KeyVisualEffectSettings(
 
 @Composable
 private fun KeyVisualEffectToggle(title: String, description: String, enabled: Boolean, onChange: (Boolean) -> Unit,
-    costItem: PerformanceCosts.Item) {
+    costItem: PerformanceCosts.Item?) {
     Row(Modifier.settingsSearchAnchor(title, bleed = 16.dp).fillMaxWidth().heightIn(min = 48.dp)
         .toggleable(value = enabled, role = Role.Switch, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            PerformanceCostNote(costItem)
+            if (costItem != null) PerformanceCostNote(costItem)
         }
         Switch(checked = enabled, onCheckedChange = null)
     }

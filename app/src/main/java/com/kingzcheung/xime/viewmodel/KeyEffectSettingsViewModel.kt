@@ -16,6 +16,8 @@ data class KeyEffectUiState(
     val keyHighlightEnabled: Boolean = true,
     val keyGlowEnabled: Boolean = false,
     val keyAnimationEnabled: Boolean = false,
+    /** fork（ios-look）：候选淡入。 */
+    val candidateFadeEnabled: Boolean = true,
     val gapLight: com.kingzcheung.xime.settings.KeyGapLightConfig = com.kingzcheung.xime.settings.KeyGapLightConfig(),
     val soundVolume: Int = 50,
     val hapticMode: String = "following_system",
@@ -37,6 +39,7 @@ class KeyEffectSettingsViewModel(application: Application) : AndroidViewModel(ap
         keyHighlightEnabled = KeyEffectPreferences.highlightEnabled(SettingsPreferences.getPrefsPublic(context)),
         keyGlowEnabled = KeyEffectPreferences.glowEnabled(SettingsPreferences.getPrefsPublic(context)),
         keyAnimationEnabled = KeyEffectPreferences.animationEnabled(SettingsPreferences.getPrefsPublic(context)),
+        candidateFadeEnabled = KeyEffectPreferences.candidateFadeEnabled(SettingsPreferences.getPrefsPublic(context)),
         gapLight = com.kingzcheung.xime.settings.KeyGapLightPreferences.read(SettingsPreferences.getPrefsPublic(context)),
         soundVolume = SettingsPreferences.getSoundVolume(context),
         hapticMode = SettingsPreferences.getHapticMode(context),
@@ -75,6 +78,11 @@ class KeyEffectSettingsViewModel(application: Application) : AndroidViewModel(ap
     fun setKeyAnimationEnabled(enabled: Boolean) {
         KeyEffectPreferences.setAnimationEnabled(SettingsPreferences.getPrefsPublic(context), enabled)
         _uiState.update { it.copy(keyAnimationEnabled = enabled) }
+    }
+
+    fun setCandidateFadeEnabled(enabled: Boolean) {
+        KeyEffectPreferences.setCandidateFadeEnabled(SettingsPreferences.getPrefsPublic(context), enabled)
+        _uiState.update { it.copy(candidateFadeEnabled = enabled) }
     }
 
     fun setGapLightEnabled(enabled: Boolean) {

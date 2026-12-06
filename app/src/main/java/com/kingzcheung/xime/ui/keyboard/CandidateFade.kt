@@ -1,5 +1,6 @@
 package com.kingzcheung.xime.ui.keyboard
 
+import android.animation.ValueAnimator
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -25,9 +26,10 @@ import androidx.compose.ui.text.style.ResolvedTextDirection
  * 那几个字（字母）淡入（你 → 你好 只淡 好，册 → 测试 也只淡 试，he → help 只淡 lp）；字数一样只是换了字，
  * 或者变短，直接换、不淡。打字时候选几乎每键都换字，这样不闪。
  * 选中框底色不淡。滑动候选栏时新露出来的词不淡（见 [LocalCandidateListChangedAt]）。
- * 只在绘制时改透明度，不重组、不重排。关掉改 [FORK_CANDIDATE_FADE]。
+ * 只在绘制时改透明度，不重组、不重排。
+ * 开关在「按键效果 › 其他动效 › 候选淡入」（[KeyboardInputPreferences.candidateFadeEnabled]）；系统关了动画
+ * （开发者选项的动画时长缩放为 0、无障碍「移除动画」）时也不淡。
  */
-internal const val FORK_CANDIDATE_FADE = true
 private const val CANDIDATE_FADE_FROM = 0.2f
 private const val CANDIDATE_FADE_MS = 180
 /** 候选换了以后这么久才第一次画出来的，算滑动露出来的，不淡。 */
@@ -48,7 +50,7 @@ internal class CandidateFade(
 /** 一段候选文字（主字或注释）的淡入；[text] 是这一段要画的字。 */
 @Composable
 internal fun rememberCandidateFade(text: String): CandidateFade? {
-    if (!FORK_CANDIDATE_FADE) return null
+    if (!LocalKeyboardInputPreferences.current.candidateFadeEnabled || !ValueAnimator.areAnimatorsEnabled()) return null
     val last = remember { arrayOfNulls<String>(1) }
     val changedAt = LocalCandidateListChangedAt.current
     val fade = remember(text) {
