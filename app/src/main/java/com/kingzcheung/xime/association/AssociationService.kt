@@ -71,13 +71,26 @@ object AssociationService {
         }
     }
     
+    internal suspend fun getEnglishKeyboardWords(
+        context: Context, prefix: String, topK: Int, completeWords: Boolean = true, englishOptions: Boolean = true,
+    ): List<String> = withContext(Dispatchers.Default) {
+        if (prefix.isEmpty()) emptyList() else getEnglishAssociations(context, prefix, topK, completeWords, englishOptions)
+    }
+
     private suspend fun getEnglishAssociations(
         context: Context,
         prefix: String,
-        topK: Int
+        topK: Int,
+        completeWords: Boolean = true,
+        englishOptions: Boolean = true,
     ): List<String> {
         // Load the English dictionary on its first request, shared by concurrent keystrokes.
         if (topK <= 0) return emptyList()
+        val capitalI = englishOptions && prefix == "i" && englishOption(context,
+            com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_CAPITAL_I_KEY)
+        val spell = englishOptions && prefix.length >= 3 && prefix.all { it in 'a'..'z' || it in 'A'..'Z' } &&
+            englishOption(context, com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_KEY)
+        if (!completeWords && !spell) return if (capitalI) listOf("I") else emptyList()
         // 打了撇号（what'、don'）：词表里没有撇号，补全从缩写表里找对得上的（what's、don't）。
         if (ApostropheCompletion.APOSTROPHE in prefix) {
             if (!initialize(context)) return emptyList()
@@ -99,21 +112,20 @@ object AssociationService {
         }
         // 「拼错时给正确的词」（默认关）：词表和导入词库都补全不出任何词时（打的也就不是词），
         // 给只差一处的常用词：teh → the、helo → hello（[TypoCorrection]）。
-        val bundled = if (scored.isNotEmpty() || imported.isNotEmpty() ||
-            !englishOption(context, com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_KEY)) scored
-            else trieEngine?.let { engine ->
-                TypoCorrection.corrections(prefix.lowercase(), ENGLISH_LETTERS, completes = false, rank = engine::rankOf)
+        val hasPrefix = scored.isNotEmpty() || imported.isNotEmpty()
+        if (!completeWords && hasPrefix) return emptyList()
+        val bundled = if (hasPrefix || !spell) scored else trieEngine?.let { engine ->
+                TypoCorrection.corrections(prefix.lowercase(), ENGLISH_LETTERS, completes = false, limit = minOf(topK, TypoCorrection.LIMIT), rank = engine::rankOf)
                     .map { WordLexicon.cased(it, prefix) }
             }.orEmpty()
         val words = if (imported.isEmpty()) bundled else
             (bundled.take(1) + imported + bundled.drop(1)).distinctBy { it.lowercase() }.take(topK)
         val table = contractions
-        val completed = if (table == null) words else EnglishContractionCompletion.apply(prefix, words, topK) { word ->
+        val completed = if (table == null || !completeWords) words else EnglishContractionCompletion.apply(prefix, words, topK) { word ->
             table.display(word).takeIf { it != word } ?: table.offer(word)
         }
         // 「单独的 i 改成 I」（默认关）：只打了一个小写 i 时 I 排第一，不再另给小写 i。
-        return if (prefix == "i" &&
-            englishOption(context, com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_CAPITAL_I_KEY))
+        return if (capitalI)
             (listOf("I") + completed).distinctBy { it.lowercase() }.take(topK)
         else completed
     }

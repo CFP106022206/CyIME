@@ -59,11 +59,11 @@ class EnglishAssociationStartupTest {
         assertEquals("help", words("hel").first())
     }
 
-    /** 打开「拼错时给正确的词」「单独的 i 改成 I」两个开关。 */
-    private fun withEnglishOptions(app: Context, typo: Boolean, capitalI: Boolean) {
+    /** 打开或关上「拼错时给正确的词」开关。 */
+    private fun withEnglishOptions(app: Context, typo: Boolean, capitalI: Boolean = false) {
         val prefs = mock<SharedPreferences>()
-        whenever(prefs.getBoolean(KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_KEY, false)).thenReturn(typo)
         whenever(prefs.getBoolean(KeyboardInputPreferences.ENGLISH_CAPITAL_I_KEY, false)).thenReturn(capitalI)
+        whenever(prefs.getBoolean(KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_KEY, false)).thenReturn(typo)
         whenever(app.getSharedPreferences("kime_settings", Context.MODE_PRIVATE)).thenReturn(prefs)
     }
 
@@ -71,10 +71,11 @@ class EnglishAssociationStartupTest {
         val app = context { bundledTrie().inputStream() }
         suspend fun words(prefix: String) = AssociationService.getAssociations(app, prefix, true, 6)
         // 默认关：和以前一样，不纠正。
-        withEnglishOptions(app, typo = false, capitalI = false)
+        withEnglishOptions(app, typo = false)
         assertFalse("the" in words("teh"))
-        withEnglishOptions(app, typo = true, capitalI = false)
+        withEnglishOptions(app, typo = true)
         assertEquals("the", words("teh").first())
+        assertEquals(listOf("the"), AssociationService.getAssociations(app, "teh", true, 1))
         assertEquals("The", words("Teh").first())
         assertEquals("THE", words("TEH").first())
         assertEquals("their", words("thier").first())
