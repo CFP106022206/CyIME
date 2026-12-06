@@ -77,14 +77,14 @@ def bg_path(path, g):
     return out
 
 
-# Light half: everything with x + y >= split (in 108 space the line keeps its 45 degrees).
-s = data["split"] * 72 / 1254 + 36
+# Light part: everything right of x = split, out to the canvas edge.
+s = dp(data["split"])
 bgx = [HEAD, '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
        '    xmlns:aapt="http://schemas.android.com/aapt"\n'
        '    android:width="108dp" android:height="108dp"\n'
        '    android:viewportWidth="108" android:viewportHeight="108">\n']
 bgx += bg_path("M0,0 L108,0 L108,108 L0,108 Z", data["bg"])
-bgx += bg_path("M108,%.2f L108,108 L%.2f,108 Z" % (s - 108, s - 108), data["bg_light"])
+bgx += bg_path("M%.2f,0 L108,0 L108,108 L%.2f,108 Z" % (s, s), data["bg_light"])
 bgx.append('</vector>\n')
 
 open(out + "/drawable/cyime_mod_icon_foreground.xml", "w").write("".join(fg))
