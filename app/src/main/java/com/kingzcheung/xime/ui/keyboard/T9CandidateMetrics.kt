@@ -23,9 +23,17 @@ internal const val SYMBOL_RAIL_BASE_SP = 18f
  */
 internal const val FORK_T9_PINYIN_LIKE_KEY_LETTERS = true
 
+/**
+ * 读音比键帽字母大的比例：键帽是大写 ABC，读音是小写，同样字号看起来小一号（用户 12-08：变小了，想加 1sp 试试）。
+ * 17/16：竖屏「按键字号」100% 时正好 16 → 17sp；用比例不用加数，横屏、改按键字号、键盘放大时一起按比例变。
+ */
+internal const val FORK_T9_PINYIN_LETTER_RATIO = 17f / 16f
+
 @Composable
 internal fun t9KeyLetterSp(contentScale: Float, baseSp: Float = 16f): Float? =
-    if (FORK_T9_PINYIN_LIKE_KEY_LETTERS) baseSp * contentScale * LocalKeyboardInputPreferences.current.keyTextScale else null
+    if (FORK_T9_PINYIN_LIKE_KEY_LETTERS) {
+        baseSp * contentScale * LocalKeyboardInputPreferences.current.keyTextScale * FORK_T9_PINYIN_LETTER_RATIO
+    } else null
 
 /**
  * Stable four-row rhythm. Text follows the 候选字大小 setting [candidateSp] (用户 11-15：九键拼音列、输入的拼音、
