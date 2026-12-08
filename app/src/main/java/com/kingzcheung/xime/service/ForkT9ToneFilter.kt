@@ -26,6 +26,7 @@ import kotlin.concurrent.thread
  *   读完就停；读到上限一个都没有就留空（用户 12-09：「沒有符合的就留空」）。点声调不改引擎输入，已读的候选留着重筛。
  * - 点选、空格走的是候选文字 + 拼音注释（九键选词不按引擎序号），过滤后照样选得对。
  *   标点、回车上屏的仍是引擎的首选（[ImeTextCommit.commitCompositionAndLiteral]）。
+ * - 开着时再按「辅」关掉声调筛选（全清、收起）；「完成」只收起，声调留着照样筛；收起后再按「辅」接着标。
  * - 只管九键；26 键、14 键的「辅」照原版。笔画先不做（用户 12-09：自己不用，以后要 PR 再补）。
  */
 internal class ForkT9ToneFilter(private val service: XimeInputMethodService) {
@@ -124,7 +125,8 @@ internal class ForkT9ToneFilter(private val service: XimeInputMethodService) {
         val composing = service.candidateState.value.isComposing
         val next = when {
             key == AuxCodeController.KEY -> when {
-                s.open -> s.copy(open = false)
+                // 开着时再按「辅」= 不筛了：声调全清、收起（用户 12-09）。只收起、留着筛用「完成」。
+                s.open -> State()
                 !composing -> s
                 s.tones.isEmpty() -> State(base = partialChars(), open = true)
                 else -> s.copy(open = true)
