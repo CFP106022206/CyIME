@@ -907,6 +907,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         expandedCandidateLoader.cancel()
         keyboardViewModel.setCandidateStripExtended(false)
         candidateState.value = candidateState.value.copy(expandedCandidates = emptyList(), expandedCandidatesLoaded = false)
+        // fork：九键依序标调时，候选栏和展开页都由它在后台筛着读。
+        if (keyRouter.forkTone.onCandidatesRefreshed()) return
         if (!keyboardViewModel.candidatePageExpanded.value) return
         loadExpandedCandidates()
     }
@@ -927,6 +929,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     private fun loadExpandedCandidates(initial: List<com.kingzcheung.xime.rime.RimeCandidate> = emptyList()) {
+        if (keyRouter.forkTone.filtering) return
         val snapshot = candidateState.value
         val session = uiState.value.inputSessionId
         val admission = inputReadiness.ticket() ?: return

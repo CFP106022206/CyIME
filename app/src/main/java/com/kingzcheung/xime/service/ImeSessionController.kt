@@ -155,8 +155,11 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         val isT9Schema = isT9Schema(service.uiState.value.currentSchemaId)
         // T9 候选词过滤：根据左侧选择历史过滤不匹配的候选词
         val (t9FilteredTexts, t9FilteredComments) = if (isT9Schema) {
-            service.keyboardCallbacks?.onFilterT9Candidates?.invoke(filteredTexts, filteredComments)
-                ?: (filteredTexts to filteredComments)
+            (service.keyboardCallbacks?.onFilterT9Candidates?.invoke(filteredTexts, filteredComments)
+                ?: (filteredTexts to filteredComments)).let { (texts, comments) ->
+                // fork：九键依序标调，按声调筛候选（不改顺序）。
+                service.keyRouter.forkTone.filterPage(texts, comments, inputText)
+            }
         } else {
             filteredTexts to filteredComments
         }
@@ -372,8 +375,11 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         val isT9Schema = isT9Schema(service.uiState.value.currentSchemaId)
         // T9 候选词过滤：根据左侧选择历史（全拼/简拼）过滤不匹配的候选词
         val (t9FilteredTexts, t9FilteredComments) = if (isT9Schema) {
-            service.keyboardCallbacks?.onFilterT9Candidates?.invoke(filteredTexts, filteredComments)
-                ?: (filteredTexts to filteredComments)
+            (service.keyboardCallbacks?.onFilterT9Candidates?.invoke(filteredTexts, filteredComments)
+                ?: (filteredTexts to filteredComments)).let { (texts, comments) ->
+                // fork：九键依序标调，按声调筛候选（不改顺序）。
+                service.keyRouter.forkTone.filterPage(texts, comments, result.inputText)
+            }
         } else {
             filteredTexts to filteredComments
         }

@@ -59,6 +59,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     private val chineseGlideDeletes = ChineseGlideDeleteHistory()
     /** 统一辅助码的按键和状态（AuxCodeController）。 */
     internal val auxCode = AuxCodeController(service)
+    /** 只留在 fork：九键「辅」改成依序标调，见 [ForkT9ToneFilter]。 */
+    internal val forkTone = ForkT9ToneFilter(service)
 
     private fun chineseGlideDeleteEnabled(): Boolean = SettingsPreferences.getPrefsPublic(service).getBoolean(
         com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.DELETE_CHINESE_GLIDE_CHARACTER_KEY, false)
@@ -1813,6 +1815,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 service.rimeEngine.discardClearUndo()
             }
             if (usesDirectFieldInput && routeDirectFieldKey(key, isShifted, hardwareEvent)) return@command
+            // fork：九键的「辅」和标调小键盘先给依序标调；别的键盘照原版。
+            if (forkTone.handle(key)) return@command
             // 统一辅助码（声调 / 笔画 / 形码）：「辅」、补码时的键先给它；没开辅助码时只比几个字符串。
             if (auxCode.handle(key, hardwareEvent, exactSwipe = customSwipe != null) { result -> if (result != null) sendTransformedResult(result) }) return@command
             // 双拼也读一次：辅助码开没开（` 送不送进 Rime）跟着方案走，见 [schemeCodeKey]。
