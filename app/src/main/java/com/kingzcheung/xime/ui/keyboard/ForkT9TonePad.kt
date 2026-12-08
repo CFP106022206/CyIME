@@ -1,73 +1,124 @@
 package com.kingzcheung.xime.ui.keyboard
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
+import com.kingzcheung.xime.service.CandidateState
 import com.kingzcheung.xime.service.ForkT9ToneFilter
 
 /**
- * 只留在 fork：九键依序标调的小键盘（按「辅」后盖在键区上，见 [ForkT9ToneFilter]）。
- * 每点一个声调标下一个字，候选马上跟着筛；⌫ 退一个，清除全退，完成收起（声调留着，候选照样筛着）。
+ * 只留在 fork：九键依序标调的小键盘（按「辅」后换掉主键区和右栏，见 [ForkT9ToneFilter]）。
+ * 左栏（读音、左下「辅」）照旧留着（用户 12-09：整块盖住太宽、按钮太大）。
+ * 右栏和九键一样宽、一样排：退格（同一个图标）、重输（清除全部声调）、完成（占两格，用动作回车色，同发送时的回车）。
+ * 剩下的地方：1–4 声四个一样大，轻声像空格一样横放在最下一排。
  *
- *   ˉ 1声  ˊ 2声  ⌫
- *   ˇ 3声  ˋ 4声  清除
- *   · 轻声  完成（两格）
+ *   ˉ 1声 | ˊ 2声 | ⌫
+ *   ˇ 3声 | ˋ 4声 | 重输
+ *   ─────────────  | 完成
+ *      · 轻声      |
  */
 @Composable
-internal fun ForkT9TonePad(
+internal fun RowScope.ForkT9TonePadOr(
+    candidateState: State<CandidateState>,
     onKeyPress: (String) -> Unit,
     onKeyPressDown: ((String) -> Unit)?,
     keyBackgroundColor: Color,
     keyTextColor: Color,
     specialKeyBackgroundColor: Color,
     specialKeyTextColor: Color,
-    panelColor: Color,
-    modifier: Modifier = Modifier,
+    shadowEnabled: Boolean,
+    shadowElevation: Dp,
+    shadowShapeRadius: Dp,
+    compactMode: Boolean,
+    /** 平常的主键区和右栏。 */
+    keys: @Composable RowScope.() -> Unit,
 ) {
-    val gap = 4.dp
+    val open by remember(candidateState) { derivedStateOf { candidateState.value.auxCodePad } }
+    if (!open) {
+        keys()
+        return
+    }
+    val p = ForkT9ToneFilter.PREFIX
     @Composable
-    fun RowScope.Key(label: String, key: String, special: Boolean = false, weight: Float = 1f, description: String = label) {
+    fun RowScope.Tone(label: String, key: String, description: String, weight: Float = 1f) {
         KeyButton(
             text = label,
             fontSize = 20.sp,
             onClick = { onKeyPress(key) },
             onPress = { onKeyPressDown?.invoke(key) },
-            backgroundColor = if (special) specialKeyBackgroundColor else keyBackgroundColor,
-            textColor = if (special) specialKeyTextColor else keyTextColor,
-            modifier = Modifier.weight(weight).testTag("fork-tone-pad:$key").semantics { contentDescription = description },
+            backgroundColor = keyBackgroundColor,
+            textColor = keyTextColor,
+            shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
+            modifier = Modifier.weight(weight).fillMaxHeight().testTag("fork-tone-pad:$key")
+                .semantics { contentDescription = description },
         )
     }
-    val p = ForkT9ToneFilter.PREFIX
-    Column(
-        modifier = modifier.fillMaxSize().background(panelColor).padding(gap).testTag("fork-tone-pad"),
-        verticalArrangement = Arrangement.spacedBy(gap),
-    ) {
-        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            Key("ˉ 1声", "${p}1", description = "下一个字第一声")
-            Key("ˊ 2声", "${p}2", description = "下一个字第二声")
-            Key("⌫", ForkT9ToneFilter.BACK, special = true, description = "退一个声调")
+    Column(Modifier.fillMaxHeight().weight(NineGridFrame.MAIN).testTag("fork-tone-pad")) {
+        Row(Modifier.fillMaxWidth().weight(1.5f)) {
+            Tone("ˉ 1声", "${p}1", "下一个字第一声")
+            Tone("ˊ 2声", "${p}2", "下一个字第二声")
         }
-        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            Key("ˇ 3声", "${p}3", description = "下一个字第三声")
-            Key("ˋ 4声", "${p}4", description = "下一个字第四声")
-            Key("清除", ForkT9ToneFilter.CLEAR, special = true, description = "清除全部声调")
+        Row(Modifier.fillMaxWidth().weight(1.5f)) {
+            Tone("ˇ 3声", "${p}3", "下一个字第三声")
+            Tone("ˋ 4声", "${p}4", "下一个字第四声")
         }
-        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            Key("· 轻声", "${p}5", description = "下一个字轻声")
-            Key("完成", ForkT9ToneFilter.DONE, special = true, weight = 2f, description = "收起，声调留着继续筛")
+        Row(Modifier.fillMaxWidth().weight(1f)) {
+            Tone("· 轻声", "${p}5", "下一个字轻声")
+        }
+    }
+    Column(Modifier.fillMaxHeight().weight(NineGridFrame.ACTION)) {
+        val back = { onKeyPress(ForkT9ToneFilter.BACK) }
+        SwipeableIconKeyButton(
+            icon = rememberVectorPainter(Icons.AutoMirrored.Filled.Backspace),
+            onClick = back,
+            onLongClick = back,
+            deleteKey = true,
+            backgroundColor = specialKeyBackgroundColor,
+            iconColor = specialKeyTextColor,
+            onPress = { onKeyPressDown?.invoke("delete") },
+            shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
+            modifier = Modifier.weight(1f).testTag("fork-tone-pad:back").semantics { contentDescription = "退一个声调" },
+        )
+        ResetKey(
+            onClick = { onKeyPress(ForkT9ToneFilter.CLEAR) },
+            onPress = { onKeyPressDown?.invoke("clear") },
+            backgroundColor = specialKeyBackgroundColor,
+            textColor = specialKeyTextColor,
+            modifier = Modifier.weight(1f).testTag("fork-tone-pad:clear"),
+            shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
+            compactMode = compactMode,
+        )
+        // 「完成」在动作回车名单里：说成「没在打字」，主题有动作回车色（iOS 纯色，xime.custom.yaml 可改）时就用它。
+        val notComposing = remember { mutableStateOf(false) }
+        CompositionLocalProvider(LocalEnterComposing provides notComposing) {
+            ActionKeyButton(
+                text = "完成",
+                onClick = { onKeyPress(ForkT9ToneFilter.DONE) },
+                backgroundColor = specialKeyBackgroundColor,
+                textColor = specialKeyTextColor,
+                onPress = { onKeyPressDown?.invoke("enter") },
+                shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
+                modifier = Modifier.weight(2f).testTag("fork-tone-pad:done"),
+            )
         }
     }
 }

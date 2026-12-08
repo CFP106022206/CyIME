@@ -2522,15 +2522,8 @@ fun KeyboardView(
                                 modifier = Modifier.fillMaxSize().then(cursorMod),
                                 t9Controller = t9Controller,
                             )
-                            // fork：九键换成依序标调的小键盘（ForkT9TonePad）。
-                            if (auxPad && !previewLetterLayout && keyboardState is KeyboardLayoutState.T9Pinyin) ForkT9TonePad(
-                                onKeyPress = { key -> callbacks.onKeyPress(key, false) },
-                                onKeyPressDown = callbacks.onKeyPressDown,
-                                keyBackgroundColor = keyBgColor, keyTextColor = keyTextColor,
-                                specialKeyBackgroundColor = specialKeyBgColor, specialKeyTextColor = specialKeyTextColor,
-                                panelColor = keyboardBgColor,
-                                modifier = Modifier.matchParentSize(),
-                            ) else if (auxPad && !previewLetterLayout) AuxCodePad(
+                            // fork：九键的标调小键盘在九键布局里（ForkT9TonePad.kt），这里不盖。
+                            if (auxPad && !previewLetterLayout && keyboardState !is KeyboardLayoutState.T9Pinyin) AuxCodePad(
                                 onKeyPress = { key -> callbacks.onKeyPress(key, false) },
                                 onKeyPressDown = callbacks.onKeyPressDown,
                                 keyBackgroundColor = keyBgColor, keyTextColor = keyTextColor,

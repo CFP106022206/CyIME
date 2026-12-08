@@ -689,6 +689,9 @@ private fun T9KeyboardContent(
             )
         }
 
+        // fork：按了「辅」时主键区和右栏换成依序标调的小键盘，左栏留着（ForkT9TonePad.kt）。
+        ForkT9TonePadOr(candidateState, onKeyPress, onKeyPressDown, keyBackgroundColor, keyTextColor,
+            specialKeyBackgroundColor, specialKeyTextColor, shadowEnabled, shadowElevation, shadowShapeRadius, compactMode) {
         // ── 第2列：数字键区 ──
         Column(
             modifier = Modifier
@@ -876,6 +879,7 @@ private fun T9KeyboardContent(
             dragArea = dragArea, ctrlTargets = ctrlTargets, commitDirect = commitDirect,
             zeroSwipes = { swipesFor("0") }, zeroHintShown = hintsActive && swipeHints.up,
         )
+        }
     }
 }
 
