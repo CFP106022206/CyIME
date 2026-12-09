@@ -75,8 +75,8 @@ class ForkT9ToneFilterTest {
 
     @Test fun labelShowsMarksAndOpenState() {
         assertEquals("", ForkT9ToneFilter.label(emptyList(), false))
-        assertEquals("辅 _", ForkT9ToneFilter.label(emptyList(), true))
-        assertEquals("辅 ˋˊ·_", ForkT9ToneFilter.label(listOf(4, 2, 5), true))
-        assertEquals("辅 ˇ", ForkT9ToneFilter.label(listOf(3), false))
+        assertEquals("声 _", ForkT9ToneFilter.label(emptyList(), true))
+        assertEquals("声 ˋˊ·_", ForkT9ToneFilter.label(listOf(4, 2, 5), true))
+        assertEquals("声 ˇ", ForkT9ToneFilter.label(listOf(3), false))
     }
 }

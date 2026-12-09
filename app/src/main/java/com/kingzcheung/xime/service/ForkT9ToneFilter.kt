@@ -26,6 +26,7 @@ import kotlin.concurrent.thread
  *   读完就停；读到上限一个都没有就留空（用户 12-09：「沒有符合的就留空」）。点声调不改引擎输入，已读的候选留着重筛。
  * - 点选、空格走的是候选文字 + 拼音注释（九键选词不按引擎序号），过滤后照样选得对。
  *   标点、回车上屏的仍是引擎的首选（[ImeTextCommit.commitCompositionAndLiteral]）。
+ * - 九键的「辅」键面改写「声」。整串上屏或清空后自动收起、声调作废（[watchEnd]）。
  * - 开着时再按「辅」关掉声调筛选（全清、收起）；「完成」只收起，声调留着照样筛；收起后再按「辅」接着标。
  * - 只管九键；26 键、14 键的「辅」照原版。笔画先不做（用户 12-09：自己不用，以后要 PR 再补）。
  */
@@ -78,11 +79,11 @@ internal class ForkT9ToneFilter(private val service: XimeInputMethodService) {
             return true
         }
 
-        /** 拼音后面显示的：辅 ˋˊ_（开着时加 _）。 */
+        /** 拼音后面显示的：声 ˋˊ_（开着时加 _）。 */
         internal fun label(tones: List<Int>, open: Boolean): String {
             if (tones.isEmpty() && !open) return ""
             val marks = tones.joinToString("") { when (it) { 1 -> "ˉ"; 2 -> "ˊ"; 3 -> "ˇ"; 4 -> "ˋ"; else -> "·" } }
-            return "辅 " + marks + if (open) "_" else ""
+            return "声 " + marks + if (open) "_" else ""
         }
     }
 
@@ -150,9 +151,26 @@ internal class ForkT9ToneFilter(private val service: XimeInputMethodService) {
 
     private fun update(next: State, previous: State) {
         state = next
+        if (next == State()) { watcher?.cancel(); watcher = null } else watchEnd()
         syncUi()
         // 声调变了：重读一次候选（引擎输入没变，第一页重筛，后台续读用已读的候选）。
         if (effectiveTones(next) != effectiveTones(previous)) service.updateUI()
+    }
+
+    @Volatile private var watcher: Job? = null
+
+    /**
+     * 整串上屏、清空后自动收起、声调作废（用户 12-09）。上屏那条路直接把候选状态清空（ImeKeyRouter 上屏之后），
+     * 不经 [filterPage]、[onCandidatesRefreshed]，所以在标着调时看着候选状态：不在打字、没有拼音、没有分段选的字就重置。
+     */
+    private fun watchEnd() {
+        service.mainHandler.post {
+            if (watcher?.isActive == true || state == State()) return@post
+            watcher = service.serviceScope.launch {
+                androidx.compose.runtime.snapshotFlow { service.candidateState.value.let { it.isComposing || it.inputText.isNotEmpty() } }
+                    .collect { composing -> if (!composing && partialChars() == 0 && state != State()) reset() }
+            }
+        }
     }
 
     private fun syncUi() {

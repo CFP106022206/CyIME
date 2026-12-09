@@ -449,7 +449,8 @@ private fun T9ModeOrAuxKey(
     if (auxT9 && auxShown) {
         val opened = candidateState.value.auxCodeOpen
         KeyButton(
-            text = if (opened) "辅✓" else "辅",
+            // fork：九键的「辅」只做依序标调（ForkT9ToneFilter），键面写「声」。
+            text = if (opened) "声✓" else "声",
             fontSize = 16.sp,
             onClick = { onKeyPress(com.kingzcheung.xime.service.AuxCodeController.KEY) },
             onPress = { onKeyPressDown?.invoke(com.kingzcheung.xime.service.AuxCodeController.KEY) },
