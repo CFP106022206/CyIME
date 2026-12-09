@@ -106,12 +106,12 @@ internal fun EnterActionGlass(action: Boolean, content: @Composable () -> Unit) 
 }
 
 /**
- * 有动作回车色的主题（iOS 纯色）里，回车图标一律比其他功能键图标大一些（基准 20dp → 26dp，再按键大小缩放）：
+ * 有动作回车色的主题（iOS 纯色）里，回车图标一律比其他功能键图标大一些（基准 20dp → 24dp，再按键大小缩放；12-09 从 26dp 调小）：
  * 放大镜、勾、纸飞机、回车箭头同样大，蓝不蓝、打不打字都不跳。删除键不算。
  */
 @Composable
 internal fun enterActionIconSize(text: String): Dp =
-    if (text != "删除" && com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current?.enterAction != null) 26.dp
+    if (text != "删除" && com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current?.enterAction != null) 24.dp
     else KeyboardKeyMetrics.FunctionIconSize
 
 /**
