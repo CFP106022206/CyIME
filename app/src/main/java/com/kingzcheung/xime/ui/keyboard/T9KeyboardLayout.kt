@@ -448,17 +448,19 @@ private fun T9ModeOrAuxKey(
     }
     if (auxT9 && auxShown) {
         val opened = candidateState.value.auxCodeOpen
+        // fork：九键的「辅」只做依序标调（ForkT9ToneFilter），键面写「声」；开着时铺动作回车色加框（ForkToneKeyFrame）。
+        ForkToneKeyFrame(opened, modifier) { inner ->
         KeyButton(
-            // fork：九键的「辅」只做依序标调（ForkT9ToneFilter），键面写「声」。
-            text = if (opened) "声✓" else "声",
+            text = "声",
             fontSize = 16.sp,
             onClick = { onKeyPress(com.kingzcheung.xime.service.AuxCodeController.KEY) },
             onPress = { onKeyPressDown?.invoke(com.kingzcheung.xime.service.AuxCodeController.KEY) },
             backgroundColor = backgroundColor, textColor = textColor,
             isHighlighted = opened,
-            modifier = modifier.testTag("t9-aux-key"),
+            modifier = inner.testTag("t9-aux-key"),
             shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
         )
+        }
     } else KeyboardModeKey(
         // 分体九键只留「符」：「123」没用（数字就在旁边那半），底排那格去掉（[LocalT9SplitHalf]）。
         slot = if (LocalT9SplitHalf.current) 1

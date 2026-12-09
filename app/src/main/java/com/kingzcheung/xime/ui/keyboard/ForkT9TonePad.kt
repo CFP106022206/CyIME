@@ -40,6 +40,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import com.kingzcheung.xime.service.CandidateState
 import com.kingzcheung.xime.service.ForkT9ToneFilter
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.dp
+import com.kingzcheung.xime.ui.theme.LocalKeyboardPalette
 
 /**
  * 只留在 fork：九键依序标调的小键盘（按「辅」后换掉主键区和右栏，见 [ForkT9ToneFilter]）。
@@ -178,4 +184,29 @@ private fun ForkBlankKey(
     val painted = if (liquid) Modifier.liquidGlassCap(cap, LocalKeyCornerRadius.current, highlight = false)
         else cap.visualMaterial(VisualStyles.current, LocalKeyCornerRadius.current)
     Box(modifier.padding(scaledKeyVisualPadding()).then(painted).clearAndSetSemantics { })
+}
+
+/**
+ * 九键「声」键：开着时键面铺 18% 动作回车色，描 1dp 同色细框（80%），借上游「按键高亮」按住时的画法
+ * （KeyHeldHighlight 的 drawHeldHighlight），但不管按没按住、不管主题都画。没有动作回车色的主题用主题强调色。
+ * 画在键帽上面一层（键帽同样内缩、同样圆角），不接点按，点按照旧落在下面的键上。
+ */
+@Composable
+internal fun ForkToneKeyFrame(open: Boolean, modifier: Modifier, key: @Composable (Modifier) -> Unit) {
+    val palette = LocalKeyboardPalette.current
+    val color = palette?.enterAction ?: palette?.accent ?: MaterialTheme.colorScheme.primary
+    val radius = LocalKeyCornerRadius.current
+    Box(modifier) {
+        key(Modifier.fillMaxSize())
+        if (open) Box(Modifier.matchParentSize().padding(scaledKeyVisualPadding()).drawBehind {
+            val corner = radius.toPx()
+            drawRoundRect(color.copy(alpha = 0.18f), cornerRadius = CornerRadius(corner))
+            val stroke = 1.dp.toPx()
+            drawRoundRect(color.copy(alpha = 0.8f),
+                topLeft = Offset(stroke / 2f, stroke / 2f),
+                size = Size((size.width - stroke).coerceAtLeast(0f), (size.height - stroke).coerceAtLeast(0f)),
+                cornerRadius = CornerRadius((corner - stroke / 2f).coerceAtLeast(0f)),
+                style = Stroke(stroke))
+        })
+    }
 }
