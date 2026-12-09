@@ -40,13 +40,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import com.kingzcheung.xime.service.CandidateState
 import com.kingzcheung.xime.service.ForkT9ToneFilter
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.graphics.luminance
 import com.kingzcheung.xime.ui.theme.LocalKeyboardPalette
 
 /**
@@ -189,27 +184,20 @@ private fun ForkBlankKey(
 }
 
 /**
- * 九键「声」键：开着时键面铺 50% 动作回车色（借上游「按键高亮」按住时的底色画法，不要框；12-10 用户先定 18%，再调到 50%），
- * 不管按没按住、不管主题都画；没有动作回车色的主题用主题强调色。
- * 这层画在键帽上面（同样内缩、同样圆角），不接点按。开着时键帽自己不写字（[key] 收到 ""），
- * 由这层在色块上面照键帽的算法（[keyLabelSizeSp]、键盘字体、居中）再写一次，字就不被绿色盖住。
+ * 九键「声」键开着时画得和动作回车（发送、搜索、完成时变色的回车）一模一样（用户 12-10）：键底是动作回车色、白字，
+ * 玻璃下的不透明度也走回车那条（[EnterActionGlass]：1 − (1 − 按键不透明度) × 0.25，自定义色写 8 位时用 AA）。
+ * 收起时照原来的功能键色。没有动作回车色的主题用主题强调色当键底，字按深浅取黑或白。
+ * （12-10 先试过在键上叠 18%、50% 的回车色色块，再把字写在色块上面；改成这样后不用叠层。）
  */
 @Composable
-internal fun ForkToneKeyFrame(open: Boolean, label: String, fontSize: TextUnit, textColor: Color, modifier: Modifier,
-    key: @Composable (Modifier, String) -> Unit) {
+internal fun ForkToneKeyColors(open: Boolean, background: Color, text: Color,
+    key: @Composable (background: Color, text: Color) -> Unit) {
+    if (!open) { key(background, text); return }
     val palette = LocalKeyboardPalette.current
-    val color = palette?.enterAction ?: palette?.accent ?: MaterialTheme.colorScheme.primary
-    val radius = LocalKeyCornerRadius.current
-    val density = LocalDensity.current
-    val textScale = LocalKeyboardInputPreferences.current.keyTextScale
-    Box(modifier) {
-        key(Modifier.fillMaxSize(), if (open) "" else label)
-        if (open) BoxWithConstraints(Modifier.matchParentSize().padding(scaledKeyVisualPadding()).drawBehind {
-            drawRoundRect(color.copy(alpha = 0.5f), cornerRadius = CornerRadius(radius.toPx()))
-        }.clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
-            val size = keyLabelSizeSp(label, fontSize.value, maxWidth.value, maxHeight.value, density.fontScale, textScale)
-            Text(punctuationKeyLabel(label), Modifier.fillMaxWidth(), color = textColor, fontSize = size.sp,
-                lineHeight = (size * 1.2f).sp, textAlign = TextAlign.Center, maxLines = 1, fontFamily = AppFonts.keyFontFamily)
-        }
+    val action = palette?.enterAction
+    if (action != null) EnterActionGlass(true) { key(action.copy(alpha = 1f), Color.White) }
+    else {
+        val accent = palette?.accent ?: MaterialTheme.colorScheme.primary
+        key(accent, if (accent.luminance() > 0.5f) Color.Black else Color.White)
     }
 }

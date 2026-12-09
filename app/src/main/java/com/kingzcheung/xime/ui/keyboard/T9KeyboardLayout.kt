@@ -448,16 +448,15 @@ private fun T9ModeOrAuxKey(
     }
     if (auxT9 && auxShown) {
         val opened = candidateState.value.auxCodeOpen
-        // fork：九键的「辅」只做依序标调（ForkT9ToneFilter），键面写「声」；开着时铺动作回车色、字写在色块上面（ForkToneKeyFrame）。
-        ForkToneKeyFrame(opened, "声", 16.sp, textColor, modifier) { inner, label ->
+        // fork：九键的「辅」只做依序标调（ForkT9ToneFilter），键面写「声」；开着时画得和动作回车一样（ForkToneKeyColors）。
+        ForkToneKeyColors(opened, backgroundColor, textColor) { keyBackground, keyText ->
         KeyButton(
-            text = label,
+            text = "声",
             fontSize = 16.sp,
             onClick = { onKeyPress(com.kingzcheung.xime.service.AuxCodeController.KEY) },
             onPress = { onKeyPressDown?.invoke(com.kingzcheung.xime.service.AuxCodeController.KEY) },
-            backgroundColor = backgroundColor, textColor = textColor,
-            isHighlighted = opened,
-            modifier = inner.testTag("t9-aux-key"),
+            backgroundColor = keyBackground, textColor = keyText,
+            modifier = modifier.testTag("t9-aux-key"),
             shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
         )
         }
