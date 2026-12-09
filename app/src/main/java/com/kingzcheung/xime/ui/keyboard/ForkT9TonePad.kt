@@ -189,7 +189,7 @@ private fun ForkBlankKey(
 }
 
 /**
- * 九键「声」键：开着时键面铺 18% 动作回车色（借上游「按键高亮」按住时的底色画法，不要框，用户 12-10），
+ * 九键「声」键：开着时键面铺 50% 动作回车色（借上游「按键高亮」按住时的底色画法，不要框；12-10 用户先定 18%，再调到 50%），
  * 不管按没按住、不管主题都画；没有动作回车色的主题用主题强调色。
  * 这层画在键帽上面（同样内缩、同样圆角），不接点按。开着时键帽自己不写字（[key] 收到 ""），
  * 由这层在色块上面照键帽的算法（[keyLabelSizeSp]、键盘字体、居中）再写一次，字就不被绿色盖住。
@@ -205,7 +205,7 @@ internal fun ForkToneKeyFrame(open: Boolean, label: String, fontSize: TextUnit, 
     Box(modifier) {
         key(Modifier.fillMaxSize(), if (open) "" else label)
         if (open) BoxWithConstraints(Modifier.matchParentSize().padding(scaledKeyVisualPadding()).drawBehind {
-            drawRoundRect(color.copy(alpha = 0.18f), cornerRadius = CornerRadius(radius.toPx()))
+            drawRoundRect(color.copy(alpha = 0.5f), cornerRadius = CornerRadius(radius.toPx()))
         }.clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
             val size = keyLabelSizeSp(label, fontSize.value, maxWidth.value, maxHeight.value, density.fontScale, textScale)
             Text(punctuationKeyLabel(label), Modifier.fillMaxWidth(), color = textColor, fontSize = size.sp,
