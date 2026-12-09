@@ -218,4 +218,5 @@
 - 用真机确认之后，再把标 ✅ 的提交提 PR。
 - 研究 APK 为什么有 77 MB。
 - 候选淡入提给上游：已开 feature issue #881（12-07）。开关真机用一阵子没问题后再开 PR；PR 版要改成默认关，并像键帽回弹一样登记性能开销（`PerformanceCosts` 加一项、`perf_costs.json` 记开销、`PerformanceProfile` 低中档关掉）。
+- 上游 #928（新 clone 编不过，缺字门禁要手写模型字表）12-08 作者已修已关：仓库里放了字表副本。下次同步上游后，`.github/fork/mod.init.gradle` 里关掉 `checkCharacterCoverage` 的那几行可以拿掉（留着也没害处）。
 - 上游发新版后照「同步」合并；看 PR #828（#698）和 issue #830、#831 有没有被收，收了就在合并时用上游的版本。
