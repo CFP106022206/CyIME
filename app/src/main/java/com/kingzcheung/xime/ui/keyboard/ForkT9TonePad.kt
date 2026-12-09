@@ -42,9 +42,11 @@ import com.kingzcheung.xime.service.CandidateState
 import com.kingzcheung.xime.service.ForkT9ToneFilter
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.TextUnit
 import com.kingzcheung.xime.ui.theme.LocalKeyboardPalette
 
 /**
@@ -187,26 +189,27 @@ private fun ForkBlankKey(
 }
 
 /**
- * 九键「声」键：开着时键面铺 18% 动作回车色，描 1dp 同色细框（80%），借上游「按键高亮」按住时的画法
- * （KeyHeldHighlight 的 drawHeldHighlight），但不管按没按住、不管主题都画。没有动作回车色的主题用主题强调色。
- * 画在键帽上面一层（键帽同样内缩、同样圆角），不接点按，点按照旧落在下面的键上。
+ * 九键「声」键：开着时键面铺 18% 动作回车色（借上游「按键高亮」按住时的底色画法，不要框，用户 12-10），
+ * 不管按没按住、不管主题都画；没有动作回车色的主题用主题强调色。
+ * 这层画在键帽上面（同样内缩、同样圆角），不接点按。开着时键帽自己不写字（[key] 收到 ""），
+ * 由这层在色块上面照键帽的算法（[keyLabelSizeSp]、键盘字体、居中）再写一次，字就不被绿色盖住。
  */
 @Composable
-internal fun ForkToneKeyFrame(open: Boolean, modifier: Modifier, key: @Composable (Modifier) -> Unit) {
+internal fun ForkToneKeyFrame(open: Boolean, label: String, fontSize: TextUnit, textColor: Color, modifier: Modifier,
+    key: @Composable (Modifier, String) -> Unit) {
     val palette = LocalKeyboardPalette.current
     val color = palette?.enterAction ?: palette?.accent ?: MaterialTheme.colorScheme.primary
     val radius = LocalKeyCornerRadius.current
+    val density = LocalDensity.current
+    val textScale = LocalKeyboardInputPreferences.current.keyTextScale
     Box(modifier) {
-        key(Modifier.fillMaxSize())
-        if (open) Box(Modifier.matchParentSize().padding(scaledKeyVisualPadding()).drawBehind {
-            val corner = radius.toPx()
-            drawRoundRect(color.copy(alpha = 0.18f), cornerRadius = CornerRadius(corner))
-            val stroke = 1.dp.toPx()
-            drawRoundRect(color.copy(alpha = 0.8f),
-                topLeft = Offset(stroke / 2f, stroke / 2f),
-                size = Size((size.width - stroke).coerceAtLeast(0f), (size.height - stroke).coerceAtLeast(0f)),
-                cornerRadius = CornerRadius((corner - stroke / 2f).coerceAtLeast(0f)),
-                style = Stroke(stroke))
-        })
+        key(Modifier.fillMaxSize(), if (open) "" else label)
+        if (open) BoxWithConstraints(Modifier.matchParentSize().padding(scaledKeyVisualPadding()).drawBehind {
+            drawRoundRect(color.copy(alpha = 0.18f), cornerRadius = CornerRadius(radius.toPx()))
+        }.clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+            val size = keyLabelSizeSp(label, fontSize.value, maxWidth.value, maxHeight.value, density.fontScale, textScale)
+            Text(punctuationKeyLabel(label), Modifier.fillMaxWidth(), color = textColor, fontSize = size.sp,
+                lineHeight = (size * 1.2f).sp, textAlign = TextAlign.Center, maxLines = 1, fontFamily = AppFonts.keyFontFamily)
+        }
     }
 }
