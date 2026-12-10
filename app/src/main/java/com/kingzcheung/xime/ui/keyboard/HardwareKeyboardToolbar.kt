@@ -373,7 +373,8 @@ internal fun HardwareKeyboardToolbar(
                     onClick = { moreExpanded = false; onClipboard() })
                 onVoice?.let { voice ->
                     // 离线模型已在内存：同屏幕键盘工具栏，图标稍微变绿 / 绿色主题加小圆点（用户 12-07）。
-                    val readyMark = if (!voiceActive && voiceModelReady()) voiceReadyMark(protectedContentColor, accentColor) else null
+                    // fork（ios-look）：小点只表示模型在内存，听写时也留着（原来是 !voiceActive &&）。
+                    val readyMark = if (voiceModelReady()) voiceReadyMark(protectedContentColor, accentColor) else null
                     HardwareToolbarAction(Icons.Default.Mic, "语音输入", "hardware-toolbar-voice", protectedContentColor, auxSize,
                         active = voiceActive, readyMark = readyMark, onClick = { moreExpanded = false; voice() })
                 }

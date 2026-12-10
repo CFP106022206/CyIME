@@ -1203,7 +1203,8 @@ internal fun ToolbarActionButton(
     }
     // 离线语音模型已在内存、按下就能说：图标稍微变绿，绿色主题改成右上角小圆点（用户 12-07，见 VoiceReadyColors）。
     // 开着时照旧是强调色，不叠这一层。
-    val readyMark = if (action.item.id == "voice" && !action.active && voiceModelReady())
+    // fork（ios-look）：小点只表示模型在内存，听写时也留着（上游开着时不画）。
+    val readyMark = if (action.item.id == "voice" && voiceModelReady())
         voiceReadyMark(tint, visuals.accentColor) else null
     val iconTint = when {
         glassActiveFill != null -> if (glassActiveFill.luminance() > 0.5f) Color.Black else Color.White

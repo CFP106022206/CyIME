@@ -192,7 +192,8 @@ fun MenuItemButton(
         if (item.toolbarItem != null) {
             val tint = content.copy(alpha = if (on) 1f else 0.7f)
             // 语音放在菜单里时同工具栏：离线模型已在内存就稍微变绿 / 绿色主题加小圆点（用户 12-07）。
-            val readyMark = if (!on && item.toolbarItem.id == com.kingzcheung.xime.keyboard.ToolbarButton.VOICE.id &&
+            // fork（ios-look）：小点只表示模型在内存，开着时也留着（原来是 !on &&）。
+            val readyMark = if (item.toolbarItem.id == com.kingzcheung.xime.keyboard.ToolbarButton.VOICE.id &&
                 voiceModelReady()) voiceReadyMark(tint, null) else null
             ToolbarButtonIcon(item = item.toolbarItem, tint = readyMark?.iconTint ?: tint,
                 modifier = Modifier.size(26.dp).voiceReadyDot(readyMark?.dot), active = on)
