@@ -34,7 +34,7 @@ import androidx.compose.ui.text.style.ResolvedTextDirection
  * （开发者选项的动画时长缩放为 0、无障碍「移除动画」）时也不淡。
  */
 private const val CANDIDATE_FADE_FROM = 0.2f
-private const val CANDIDATE_FADE_MS = 180
+private const val CANDIDATE_FADE_MS = 250
 /** 候选换了以后这么久才第一次画出来的，算滑动露出来的，不淡。 */
 private const val CANDIDATE_SCROLL_GRACE_MS = 300L
 
@@ -105,7 +105,7 @@ internal fun Modifier.candidateFade(fade: CandidateFade?, layout: () -> TextLayo
 /**
  * fork（ios-look）：候选栏那一行在候选和工具栏之间互换时的淡入（用户 12-10）。原版（[cySwapFadeIn]）从 70% 淡到不透明、
  * 0.12 秒，回到工具栏时几乎看不出来。开着「候选淡入」时，回到工具栏（上屏、清空）那一下工具栏按钮和候选新字一样
- * 从 20% 淡入、0.18 秒；开始打字换成候选那一下照原版（候选的字自己会淡入）。第一次出现不淡。关着时整个照原版。
+ * 从 20% 淡入、0.25 秒；开始打字换成候选那一下照原版（候选的字自己会淡入）。第一次出现不淡。关着时整个照原版。
  */
 @Composable
 internal fun Modifier.forkBarSwapFadeIn(idle: Boolean): Modifier {

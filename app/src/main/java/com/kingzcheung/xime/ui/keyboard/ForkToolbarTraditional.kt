@@ -25,7 +25,7 @@ import com.kingzcheung.xime.ui.theme.LocalKeyboardPalette
  * - 两个按钮都不画液态玻璃细亮边（没有圆底就没有边）。
  */
 
-private const val FORK_GLYPH_FADE_MS = 220
+private const val FORK_GLYPH_FADE_MS = 250
 
 /** 语音转写中画不画转圈。 */
 internal const val FORK_VOICE_PROCESSING_RING = false
