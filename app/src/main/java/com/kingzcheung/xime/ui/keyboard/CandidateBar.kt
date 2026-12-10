@@ -1108,8 +1108,8 @@ internal fun ToolbarActionButton(
         animationSpec = tween(if (pressed) 0 else 300), label = "toolbar-press")
     // The disc appears only while pressed or on (no resting disc, glass or not). Under glass
     // the active tool is filled solidly with an inverted glyph; voice keeps its pulsing glow.
-    // fork（ios-look）：简繁不画圆底（开着、按下都不画），开着时字用动作回车色；语音开着时图标也用动作回车色，
-    // 不画液态玻璃细亮边（按下到开始听写之间右下角那道回光会闪一下）（ForkToolbarTraditional.kt）。
+    // fork（ios-look）：简繁、语音不画按下和开着的圆底（语音听写时随音量变大的光圈照旧），开着时图标用动作回车色，
+    // 不画液态玻璃细亮边（ForkToolbarTraditional.kt）。
     val bare = action.item.forkBareWhenActive()
     val discActive = action.active && !bare
     val glassActiveFill = visuals.glassControlBackground?.takeIf { discActive && !voiceActive }?.let { fill ->
@@ -1125,8 +1125,7 @@ internal fun ToolbarActionButton(
     // 大屏参照 Gboard：整格都可点，按下/开启的底色是随格宽向两边拉长的胶囊；窄格仍是圆形。
     val listening = voiceActive && voiceState == RecognitionState.LISTENING
     // 液态玻璃：胶囊露出来时（开启常亮，按下随底色淡出）加按键同款细亮边；听写音量光圈不加。
-    val liquidEdge = com.kingzcheung.xime.ui.theme.LiquidGlass.surfacesOn() && !listening
-        && !bare && action.item.id != "voice"
+    val liquidEdge = com.kingzcheung.xime.ui.theme.LiquidGlass.surfacesOn() && !listening && !bare
     val pressMenu = action.pressMenu
     val pressMenuState = remember { ToolbarPressMenuState() }
     val pressMenuScope = rememberCoroutineScope()
@@ -1163,7 +1162,8 @@ internal fun ToolbarActionButton(
                 else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        if (voiceActive && voiceState == RecognitionState.PROCESSING) {
+        // fork（ios-look）：不画转圈（FORK_VOICE_PROCESSING_RING）：按下开始听写那一下会闪一道弧。
+        if (FORK_VOICE_PROCESSING_RING && voiceActive && voiceState == RecognitionState.PROCESSING) {
             androidx.compose.material3.CircularProgressIndicator(Modifier.size(36.dp), color = visuals.accentColor, strokeWidth = 2.dp)
         }
         ToolbarButtonIcon(action.item, tint = forkFadedTint(iconTint, action.item.id == "voice"), modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current), active = action.active)

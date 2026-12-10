@@ -19,14 +19,19 @@ import com.kingzcheung.xime.ui.theme.LocalKeyboardPalette
  * fork（ios-look）：工具栏「简/繁」和语音按钮（用户 12-10）。
  * - 简繁不画圆底（开着、按下都不画），开着（繁体）时「繁」字直接用动作回车色（主题没有动作回车色时用强调色）。
  * - 简、繁两个字切换时交叉淡入淡出，字色跟着渐变。
- * - 语音开着时圆底照旧（跟着音量变大的光圈），麦克风图标渐变成动作回车色；不画液态玻璃细亮边。
+ * - 语音同样不画按下和开着的圆底，只留听写时跟着音量变大的光圈；麦克风图标渐变成动作回车色；
+ *   不画转写中的转圈（按下开始听写那一下会闪一道弧，用户 12-10：很快，直接不显示）。
+ * - 两个按钮都不画液态玻璃细亮边（没有圆底就没有边）。
  */
 
 private const val FORK_GLYPH_FADE_MS = 220
 
-/** 不画圆底（开着、按下都不画）、开着时只换字色的按钮：目前只有简繁。 */
+/** 语音转写中画不画转圈。 */
+internal const val FORK_VOICE_PROCESSING_RING = false
+
+/** 不画圆底（开着、按下都不画）、开着时只换图标颜色的按钮：简繁、语音。 */
 internal fun ToolbarButtonItem.forkBareWhenActive(): Boolean =
-    this is ToolbarButtonItem.Builtin && button == ToolbarButton.TRADITIONAL
+    (this is ToolbarButtonItem.Builtin && button == ToolbarButton.TRADITIONAL) || id == "voice"
 
 /** 开着时的字色：动作回车色（不透明），主题没有时用 [fallback]（原来的强调色）。 */
 @Composable
