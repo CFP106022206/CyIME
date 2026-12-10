@@ -1540,7 +1540,9 @@ fun KeyboardView(
                     onCaret = { editPreedit(caret = it) },
                     onReplace = { editPreedit(text = it) },
                     preedit = candidateState.value.preeditText,
-                    openFrom = preeditOrigin.value)
+                    openFrom = preeditOrigin.value,
+                    // fork（ios-look）：左右和键盘最外侧键帽齐平（悬浮键盘照原来）。
+                    sideInset = KeyboardKeyEdge.startDp.floatValue.takeIf { it.isFinite() && !state.isFloatingMode }?.dp)
             })
             // 候选栏上面撑着的翻译栏、工具面板、搜索栏：拼音气泡、小签、编辑条摆到它们上面。
             val preeditLiftPx = with(LocalDensity.current) {

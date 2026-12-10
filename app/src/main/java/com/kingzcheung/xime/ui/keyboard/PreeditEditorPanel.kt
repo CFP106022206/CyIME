@@ -146,7 +146,11 @@ internal fun PreeditEditorBar(
     inline: Boolean = false,
     /** 从哪儿长出来（见 [PreeditOrigin]）；null 时直接是原样。 */
     openFrom: PreeditOrigin? = null,
+    /** fork（ios-look）：浮着时整条左右各留多少（键盘最外侧键帽的边缘，见 [KeyboardKeyEdge]），和左栏、右栏齐平；null 时照原来左 8、右 4dp。 */
+    sideInset: Dp? = null,
 ) {
+    val startInset = sideInset?.takeIf { !inline } ?: 8.dp
+    val endInset = sideInset?.takeIf { !inline } ?: 4.dp
     if (LocalOnBackPressedDispatcherOwner.current != null) BackHandler(onBack = onClose)
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val scroll = rememberScrollState()
@@ -213,7 +217,7 @@ internal fun PreeditEditorBar(
             val placed = editorBounds.value.takeIf { !inline }
             Row(Modifier.width(lerp(startWidth, width, t)).height(lerp(startHeight, 44.dp, t)).testTag("preedit-editor")
                 .then(if (placed != null) Modifier.semantics { this[PreeditPopupBoundsKey] = placed } else Modifier)
-                .padding(start = 8.dp * t, end = 4.dp * t, top = 6.dp * t, bottom = 6.dp * t),
+                .padding(start = startInset * t, end = endInset * t, top = 6.dp * t, bottom = 6.dp * t),
                 verticalAlignment = Alignment.CenterVertically) {
               Row(Modifier.weight(1f).then(rowSurface), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f).then(if (floatingColor == null) Modifier.preeditSurface(keyColor)
@@ -268,8 +272,8 @@ internal fun PreeditEditorBar(
                 // 底色块＝整行去掉内边距（左 8、右 4、上下各 6dp），圆角 4dp，和上面 rowSurface 一致。
                 // 长大途中内边距跟着从 0 长到原样。
                 val t = if (origin == null) 1f else grow.value
-                val start = with(density) { (8.dp * t).roundToPx() }
-                val end = with(density) { (4.dp * t).roundToPx() }
+                val start = with(density) { (startInset * t).roundToPx() }
+                val end = with(density) { (endInset * t).roundToPx() }
                 val vertical = with(density) { (6.dp * t).roundToPx() }
                 PreeditBubbleBlur(editorBounds.value?.let {
                     IntRect(it.left + start, it.top + vertical, it.right - end, it.bottom - vertical)
