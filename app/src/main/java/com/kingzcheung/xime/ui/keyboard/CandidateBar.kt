@@ -703,7 +703,8 @@ fun CandidateBar(
                 .onSizeChanged { toolbarRowWidth = with(rowDensity) { it.width.toDp() } }
                 // 工具栏和候选互换（开始打字、上屏回到空闲）时新内容快速淡入，和键盘换页同一套；
                 // 只淡这一行的图标和字，不淡栏底色，候选从第一帧起就能点。
-                .then(if (directEnglishInput) Modifier else Modifier.cySwapFadeIn(state is CandidateBarState.Idle)),
+                // fork（ios-look）：开着「候选淡入」时回到工具栏淡得更明显（forkBarSwapFadeIn，CandidateFade.kt）。
+                .then(if (directEnglishInput) Modifier else Modifier.forkBarSwapFadeIn(state is CandidateBarState.Idle)),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (cancelAtLeft && strokeFilterLabel.isNotEmpty()) {
