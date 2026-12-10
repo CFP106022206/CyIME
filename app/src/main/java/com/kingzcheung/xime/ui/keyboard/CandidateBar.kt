@@ -1119,7 +1119,9 @@ internal fun ToolbarActionButton(
     }
     val iconTint = when {
         glassActiveFill != null -> if (glassActiveFill.luminance() > 0.5f) Color.Black else Color.White
-        (action.active && bare) || voiceActive -> forkActiveGlyphTint(visuals.accentColor)
+        // fork：语音真正开始听写（光圈出来）才变动作回车色，之前和转写中照原来的白／黑。
+        voiceActive -> if (voiceState == RecognitionState.LISTENING) forkActiveGlyphTint(visuals.accentColor) else tint
+        action.active && bare -> forkActiveGlyphTint(visuals.accentColor)
         action.active -> visuals.accentColor
         else -> tint
     }
