@@ -13,7 +13,15 @@ import com.kingzcheung.xime.speech.VoiceModelResidency
 internal data class VoiceReadyMark(val iconTint: Color, val dot: Color?)
 
 /** 离线模型已在内存时语音图标怎么画；[accent] 是这块键盘的强调色（「开着」用的颜色），不知道时传 null。 */
+@Composable // fork（ios-look）：要读主题的动作回车色
 internal fun voiceReadyMark(tint: Color, accent: Color?): VoiceReadyMark {
+    // fork（ios-look）：图标颜色一律不变（绿色留给「正在听写」），右上角加小点，用动作回车色，没有时用强调色（用户 12-11）。
+    return VoiceReadyMark(tint, forkActiveGlyphTint(accent ?: com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current?.accent ?: tint))
+}
+
+/** 上游原来的画法（一般主题图标变绿、绿色主题加同色小点）；fork 不用，留着方便和上游对照、以后同步。 */
+@Suppress("unused")
+private fun upstreamVoiceReadyMark(tint: Color, accent: Color?): VoiceReadyMark {
     val look = VoiceReadyColors.look(tint.toArgb(), accent?.toArgb())
     return if (look.dot) VoiceReadyMark(tint, tint) else VoiceReadyMark(Color(look.iconTint), null)
 }
@@ -21,7 +29,7 @@ internal fun voiceReadyMark(tint: Color, accent: Color?): VoiceReadyMark {
 /** 现在按麦克风是否不用等模型加载（见 [VoiceModelResidency]）。 */
 @Composable
 internal fun voiceModelReady(): Boolean =
-    // fork（ios-look）：不画「离线模型已在内存」的淡绿和小圆点（FORK_VOICE_READY_MARK）：麦克风只在听写时变绿，免得两种绿分不清。
+    // fork（ios-look）：「离线模型已在内存」只画右上角小点（见 voiceReadyMark），FORK_VOICE_READY_MARK 关掉就整个不画。
     FORK_VOICE_READY_MARK && VoiceModelResidency.ready.collectAsState().value
 
 /** 读屏念的状态。 */
