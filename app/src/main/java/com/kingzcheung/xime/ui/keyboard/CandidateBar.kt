@@ -1108,12 +1108,16 @@ internal fun ToolbarActionButton(
         animationSpec = tween(if (pressed) 0 else 300), label = "toolbar-press")
     // The disc appears only while pressed or on (no resting disc, glass or not). Under glass
     // the active tool is filled solidly with an inverted glyph; voice keeps its pulsing glow.
-    val glassActiveFill = visuals.glassControlBackground?.takeIf { action.active && !voiceActive }?.let { fill ->
+    // fork（ios-look）：简繁开着时不画圆底，字用动作回车色（ForkToolbarTraditional.kt）；底只在按下时出现。
+    val bareActive = action.active && action.item.forkBareWhenActive()
+    val discActive = action.active && !bareActive
+    val glassActiveFill = visuals.glassControlBackground?.takeIf { discActive && !voiceActive }?.let { fill ->
         val surface = fill.copy(alpha = 1f)
         if (textContrast(visuals.accentColor, surface) >= 3f) visuals.accentColor.copy(alpha = 1f) else tint.copy(alpha = 1f)
     }
     val iconTint = when {
         glassActiveFill != null -> if (glassActiveFill.luminance() > 0.5f) Color.Black else Color.White
+        bareActive -> forkActiveGlyphTint(visuals.accentColor)
         action.active -> visuals.accentColor
         else -> tint
     }
@@ -1148,12 +1152,12 @@ internal fun ToolbarActionButton(
             .size(if (listening) androidx.compose.ui.unit.DpSize(36.dp, 36.dp) else toolbarPillSize(maxWidth))
             .clip(CircleShape)
             .background(if (listening) Color.Transparent else glassActiveFill ?: visuals.glassControlBackground?.let { fill ->
-                if (action.active) androidx.compose.ui.graphics.lerp(fill, visuals.accentColor, 0.18f).copy(alpha = fill.alpha)
+                if (discActive) androidx.compose.ui.graphics.lerp(fill, visuals.accentColor, 0.18f).copy(alpha = fill.alpha)
                 else fill.copy(alpha = fill.alpha * pressAlpha)
-            } ?: if (action.active) visuals.accentColor.copy(alpha = 0.28f)
+            } ?: if (discActive) visuals.accentColor.copy(alpha = 0.28f)
                 else if (visuals.isDarkTheme) Color.White.copy(alpha = 0.25f * pressAlpha)
                 else Color(0xFFE0E0E0).copy(alpha = pressAlpha))
-            .then(if (liquidEdge) Modifier.liquidGlassEdge(CAPSULE_RADIUS) { if (action.active) 1f else pressAlpha }
+            .then(if (liquidEdge) Modifier.liquidGlassEdge(CAPSULE_RADIUS) { if (discActive) 1f else pressAlpha }
                 else Modifier),
         contentAlignment = Alignment.Center,
     ) {

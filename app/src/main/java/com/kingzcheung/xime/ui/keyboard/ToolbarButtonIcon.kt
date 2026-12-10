@@ -51,13 +51,9 @@ fun ToolbarButtonIcon(
         // 空位：虚线方框，只在排列页、编辑中的工具栏和菜单里画出来，好让人看见、拖得动；平时工具栏上那一格什么都不画。
         item is ToolbarButtonItem.Blank -> BlankSlotIcon(tint, modifier)
         // 简繁：图标是当前输出的字「简」或「繁」（用户 2026-11-11），画成矢量图标，和旁边图标一样高（11-17）。
-        item is ToolbarButtonItem.Builtin && item.button == com.kingzcheung.xime.keyboard.ToolbarButton.TRADITIONAL -> Icon(
-            imageVector = if (active) com.kingzcheung.xime.keyboard.TraditionalGlyphIcon
-                else com.kingzcheung.xime.keyboard.SimplifiedGlyphIcon,
-            contentDescription = contentDescription ?: item.stateLabel(active),
-            tint = tint,
-            modifier = modifier,
-        )
+        // fork（ios-look）：两个字交叉淡入淡出（ForkTraditionalGlyph）。
+        item is ToolbarButtonItem.Builtin && item.button == com.kingzcheung.xime.keyboard.ToolbarButton.TRADITIONAL ->
+            ForkTraditionalGlyph(active, tint, contentDescription ?: item.stateLabel(active), modifier)
         item is ToolbarButtonItem.Builtin -> Icon(
             imageVector = if (item.button == com.kingzcheung.xime.keyboard.ToolbarButton.FULL_SHAPE && active)
                 com.kingzcheung.xime.keyboard.FullWidthIcon else item.button.icon,
