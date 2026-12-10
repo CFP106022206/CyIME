@@ -184,7 +184,7 @@ private fun ForkBlankKey(
 }
 
 /**
- * 九键「声」键开着时画得和动作回车（发送、搜索、完成时变色的回车）一模一样（用户 12-10）：键底是动作回车色、白字，
+ * 九键「声」键开着时画得和动作回车（发送、搜索、完成时变色的回车）一模一样（用户 12-10）：键底是动作回车色，字和回车同色（浅色黑、深色白），
  * 玻璃下的不透明度也走回车那条（[EnterActionGlass]：1 − (1 − 按键不透明度) × 0.25，自定义色写 8 位时用 AA）。
  * 收起时照原来的功能键色。没有动作回车色的主题用主题强调色当键底，字按深浅取黑或白。
  * （12-10 先试过在键上叠 18%、50% 的回车色色块，再把字写在色块上面；改成这样后不用叠层。）
@@ -195,7 +195,7 @@ internal fun ForkToneKeyColors(open: Boolean, background: Color, text: Color,
     if (!open) { key(background, text); return }
     val palette = LocalKeyboardPalette.current
     val action = palette?.enterAction
-    if (action != null) EnterActionGlass(true) { key(action.copy(alpha = 1f), Color.White) }
+    if (action != null) EnterActionGlass(true) { key(action.copy(alpha = 1f), LocalEnterKeyColors.current?.foreground ?: text) }
     else {
         val accent = palette?.accent ?: MaterialTheme.colorScheme.primary
         key(accent, if (accent.luminance() > 0.5f) Color.Black else Color.White)

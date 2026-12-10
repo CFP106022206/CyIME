@@ -67,14 +67,17 @@ internal val ENTER_ACTION_LABELS = setOf("发送", "搜索", "前往", "完成")
 internal val LocalEnterComposing = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.State<Boolean>?> { null }
 
 /**
- * 主题给了动作回车色（iOS 纯色）、键面是 [ENTER_ACTION_LABELS] 且没在打字时，回车用它、白字；否则 null（照旧用回车色）。
+ * 主题给了动作回车色（iOS 纯色）、键面是 [ENTER_ACTION_LABELS] 且没在打字时，回车用它；否则 null（照旧用回车色）。
+ * 字和图标跟普通回车同色（浅色黑、深色白，用户 12-10；原来写死白字）。
  * 普通回车和九键「0 并入回车」的合并键共用。玻璃下比其他键实一些，见 [enterActionKeyOpacity]。
  */
 @Composable
 internal fun enterActionColors(text: String): KeyboardKeyColors? {
     if (text !in ENTER_ACTION_LABELS || LocalEnterComposing.current?.value == true) return null
     // 自定义色里的透明度（AARRGGBB）只用来定玻璃下的不透明度（见 EnterActionGlass），键底本身按不透明画。
-    return com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current?.enterAction?.let { KeyboardKeyColors(it.copy(alpha = 1f), Color.White) }
+    val palette = com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current ?: return null
+    val foreground = LocalEnterKeyColors.current?.foreground ?: palette.functionText
+    return palette.enterAction?.let { KeyboardKeyColors(it.copy(alpha = 1f), foreground) }
 }
 
 /**
