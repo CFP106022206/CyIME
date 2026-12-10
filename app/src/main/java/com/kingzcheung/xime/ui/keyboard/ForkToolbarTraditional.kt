@@ -27,6 +27,12 @@ import com.kingzcheung.xime.ui.theme.LocalKeyboardPalette
 
 private const val FORK_GLYPH_FADE_MS = 250
 
+/**
+ * 上游 1.16.9 的「离线语音模型已在内存」标记（麦克风微绿、绿色主题右上角小圆点）画不画。fork 不画：麦克风绿色留给
+ * 「正在听写」；用户 12-10 试过，模型加载快，在不在内存用起来没差别。见 [voiceModelReady]。
+ */
+internal const val FORK_VOICE_READY_MARK = false
+
 /** 语音转写中画不画转圈。 */
 internal const val FORK_VOICE_PROCESSING_RING = false
 

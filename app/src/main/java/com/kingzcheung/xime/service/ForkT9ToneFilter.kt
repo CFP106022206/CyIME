@@ -103,6 +103,10 @@ internal class ForkT9ToneFilter(private val service: XimeInputMethodService) {
 
     private fun isT9(): Boolean = isT9Schema(service.uiState.value.currentSchemaId)
 
+    /** 设置「九键与 14 键 › 九键标声调」（默认开）。只在按「辅」和小键盘的键时读。 */
+    private fun enabled(): Boolean = com.kingzcheung.xime.settings.SettingsPreferences.getPrefsPublic(service)
+        .getBoolean(com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.FORK_T9_TONES_KEY, true)
+
     private fun partialChars(): Int = runCatching {
         service.t9PartialSegments.toList().sumOf { it.text.codePointCount(0, it.text.length) }
     }.getOrDefault(0)
@@ -118,7 +122,8 @@ internal class ForkT9ToneFilter(private val service: XimeInputMethodService) {
     fun handle(key: String): Boolean {
         val mine = key.startsWith(PREFIX)
         if (key != AuxCodeController.KEY && !mine) return false
-        if (!isT9()) {
+        // 「九键标声调」关着时「辅」交还上游辅助码。
+        if (!isT9() || !enabled()) {
             if (mine) { reset(); return true }
             return false
         }

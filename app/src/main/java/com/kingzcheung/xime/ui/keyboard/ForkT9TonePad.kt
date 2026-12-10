@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.service.CandidateState
 import com.kingzcheung.xime.service.ForkT9ToneFilter
 import androidx.compose.material3.MaterialTheme
@@ -73,7 +74,8 @@ internal fun RowScope.ForkT9TonePadOr(
     keys: @Composable RowScope.() -> Unit,
 ) {
     val open by remember(candidateState) { derivedStateOf { candidateState.value.auxCodePad } }
-    if (!open) {
+    // 「九键标声调」关着时这是上游辅助码的小键盘（KeyboardView 里盖上去），不换。
+    if (!open || !LocalKeyboardInputPreferences.current.forkT9Tones) {
         keys()
         return
     }
@@ -201,3 +203,54 @@ internal fun ForkToneKeyColors(open: Boolean, background: Color, text: Color,
         key(accent, if (accent.luminance() > 0.5f) Color.Black else Color.White)
     }
 }
+
+/**
+ * fork（ios-look）：九键的模式键（「!@#」「123」）。「九键标声调」开着、打中文时，「!@#」那一格（slot 1，开了
+ * 「123 和 !@# 对调」时在底排）换成「声」键：按了换成声调小键盘（ForkT9ToneFilter），开着时画得和动作回车一样
+ * （[ForkToneKeyColors]）。别的时候照上游的 [KeyboardModeKey]。
+ * 上游 1.16.9 把九键左下的「辅」挪到候选栏、这格固定成模式键（fe5cf98e2）；「声」是 fork 自己的键，不靠辅助码开关（用户 12-10）。
+ */
+@Composable
+internal fun ForkT9ModeKey(
+    candidateState: androidx.compose.runtime.State<com.kingzcheung.xime.service.CandidateState>,
+    uiState: com.kingzcheung.xime.viewmodel.KeyboardUiState,
+    slot: Int,
+    onKeyPress: (String) -> Unit,
+    backgroundColor: Color,
+    textColor: Color,
+    modifier: Modifier = Modifier,
+    onKeyPressDown: ((String) -> Unit)? = null,
+    shadowEnabled: Boolean = true,
+    shadowElevation: Dp = 1.dp,
+    shadowShapeRadius: Dp = 8.dp,
+    ctrlTargets: ShiftSlideTargets? = null,
+    onCtrlShortcut: ((Char) -> Unit)? = null,
+) {
+    val tones = slot == FORK_SYMBOL_MODE_SLOT && LocalKeyboardInputPreferences.current.forkT9Tones && !uiState.isAsciiMode &&
+        com.kingzcheung.xime.service.AuxCodeController.layoutSupports(uiState.inputProfile)
+    val shown by remember(candidateState) {
+        derivedStateOf { candidateState.value.let { it.auxCodeOpen || it.isComposing && it.inputText.isNotEmpty() } }
+    }
+    if (!tones || !shown) {
+        KeyboardModeKey(slot = slot, onKeyPress = onKeyPress, backgroundColor = backgroundColor, textColor = textColor,
+            modifier = modifier, onKeyPressDown = onKeyPressDown, shadowEnabled = shadowEnabled,
+            shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
+            ctrlTargets = ctrlTargets, onCtrlShortcut = onCtrlShortcut)
+        return
+    }
+    val opened = candidateState.value.auxCodeOpen
+    ForkToneKeyColors(opened, backgroundColor, textColor) { keyBackground, keyText ->
+        KeyButton(
+            text = "声",
+            fontSize = 16.sp,
+            onClick = { onKeyPress(com.kingzcheung.xime.service.AuxCodeController.KEY) },
+            onPress = { onKeyPressDown?.invoke(com.kingzcheung.xime.service.AuxCodeController.KEY) },
+            backgroundColor = keyBackground, textColor = keyText,
+            modifier = modifier.testTag("t9-aux-key"),
+            shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
+        )
+    }
+}
+
+/** 模式键里「!@#」（符号）那一格的编号（[com.kingzcheung.xime.keyboard.modeSlotOrder] 没对调时排第一，在左下）。 */
+private const val FORK_SYMBOL_MODE_SLOT = 1

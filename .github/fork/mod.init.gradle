@@ -11,10 +11,6 @@ allprojects { p ->
             set.res.srcDir(new File(p.rootDir, '.github/fork/release/res'))
             set.manifest.srcFile(new File(p.rootDir, '.github/fork/release/AndroidManifest.xml'))
         }
-        // 1.16 的缺字检查（checkCharacterCoverage）把内置手写模型字表 .gradle/bundled-model-cache/ochwpro/char_index.json
-        // 标成 optional 输入，但文件不存在时 Gradle 照样判失败；CI 是全新环境没有这份缓存。这项检查只给作者查漏字，不影响包，
-        // fork 里关掉（禁用的任务不做输入校验）。1.15 没有这个任务，matching 什么也不配。
-        p.tasks.matching { it.name == 'checkCharacterCoverage' }.configureEach { it.enabled = false }
         p.extensions.getByName('androidComponents').finalizeDsl { ext ->
             // 分包开着时 ndk.abiFilters 里不能再列 ABI（AGP 报 Conflicting configuration），清空后原生库按分包的 ABI 编。
             ext.defaultConfig.ndk.abiFilters.clear()

@@ -4,7 +4,7 @@ name: Fork build (ios-look)
 
 on:
   push:
-    branches: [ios-look, ios-look-1.16]
+    branches: [ios-look, ios-look-1.16, ios-look-1.16.9]
   workflow_dispatch:
 
 permissions:
