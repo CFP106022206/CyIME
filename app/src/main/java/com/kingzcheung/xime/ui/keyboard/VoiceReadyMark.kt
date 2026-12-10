@@ -38,6 +38,7 @@ internal const val VOICE_READY_DESCRIPTION = "离线语音已就绪"
 /** 图标右上角的小圆点：麦克风图形右上角本来是空的，点不压图形。[color] 为 null 时什么都不画。 */
 internal fun Modifier.voiceReadyDot(color: Color?): Modifier = if (color == null) this else drawWithContent {
     drawContent()
-    val radius = size.minDimension * 0.13f
+    // fork（ios-look）：和候选「学过的词」小点差不多大（用户 12-11）：22dp 图标上直径约 3.4dp（上游 0.13，约 5.7dp）。
+    val radius = size.minDimension * 0.077f
     drawCircle(color, radius, Offset(size.width - radius, radius))
 }
