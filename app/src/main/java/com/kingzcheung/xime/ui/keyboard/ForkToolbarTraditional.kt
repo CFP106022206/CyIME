@@ -16,14 +16,15 @@ import com.kingzcheung.xime.keyboard.TraditionalGlyphIcon
 import com.kingzcheung.xime.ui.theme.LocalKeyboardPalette
 
 /*
- * fork（ios-look）：工具栏「简/繁」按钮（用户 12-10）。
- * - 开着（繁体）时不画圆底，「繁」字直接用动作回车色（主题没有动作回车色时用强调色）；按下时的底照旧淡入淡出。
+ * fork（ios-look）：工具栏「简/繁」和语音按钮（用户 12-10）。
+ * - 简繁不画圆底（开着、按下都不画），开着（繁体）时「繁」字直接用动作回车色（主题没有动作回车色时用强调色）。
  * - 简、繁两个字切换时交叉淡入淡出，字色跟着渐变。
+ * - 语音开着时圆底照旧（跟着音量变大的光圈），麦克风图标渐变成动作回车色；不画液态玻璃细亮边。
  */
 
 private const val FORK_GLYPH_FADE_MS = 220
 
-/** 开着时只换字色、不画圆底的按钮：目前只有简繁。 */
+/** 不画圆底（开着、按下都不画）、开着时只换字色的按钮：目前只有简繁。 */
 internal fun ToolbarButtonItem.forkBareWhenActive(): Boolean =
     this is ToolbarButtonItem.Builtin && button == ToolbarButton.TRADITIONAL
 
@@ -40,4 +41,11 @@ internal fun ForkTraditionalGlyph(active: Boolean, tint: Color, contentDescripti
         Icon(if (on) TraditionalGlyphIcon else SimplifiedGlyphIcon, contentDescription,
             tint = animatedTint, modifier = Modifier.fillMaxSize())
     }
+}
+
+/** [enabled] 时字色渐变（和简繁同样的时长），否则直接换。 */
+@Composable
+internal fun forkFadedTint(target: Color, enabled: Boolean): Color {
+    val faded by animateColorAsState(target, tween(FORK_GLYPH_FADE_MS), label = "fork-toolbar-tint")
+    return if (enabled) faded else target
 }
