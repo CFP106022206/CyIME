@@ -1,28 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 自动填充建议胶囊：上游和剪贴板胶囊一样两头圆、细边、淡底（12-02）。整张会被染成键盘的强调色，这里只定深浅。
-     fork（ios-look，12-11）：
-     - 改成 12dp 圆角方形（_rest / _pressed 两张）。
-     - 按下的高亮晚 120ms 才出（animated-selector 的过渡先停在平常的样子）：横滑时手指一碰，密码管理器那边的胶囊
-       马上就是「按下」，手指移过一小段系统才把手势交给键盘、胶囊收到取消；上游的水波一碰就亮。
-       这样只是滑过去不亮，按住才亮；松开马上恢复。 -->
-<animated-selector xmlns:android="http://schemas.android.com/apk/res/android">
+     fork（ios-look，12-11）：改成 12dp 圆角方形（_rest / _pressed 两张），按下不出水波，底色直接加深（像按键按下）。
+     胶囊是密码管理器画的，手指一碰就算按下，横滑时也会闪一下，用户说没关系。 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item
-        android:id="@+id/fork_autofill_pressed"
         android:drawable="@drawable/bg_inline_suggestion_dark_pressed"
         android:state_pressed="true" />
-    <item
-        android:id="@+id/fork_autofill_rest"
-        android:drawable="@drawable/bg_inline_suggestion_dark_rest" />
-    <transition
-        android:fromId="@id/fork_autofill_rest"
-        android:toId="@id/fork_autofill_pressed">
-        <animation-list android:oneshot="true">
-            <item
-                android:drawable="@drawable/bg_inline_suggestion_dark_rest"
-                android:duration="120" />
-            <item
-                android:drawable="@drawable/bg_inline_suggestion_dark_pressed"
-                android:duration="1" />
-        </animation-list>
-    </transition>
-</animated-selector>
+    <item android:drawable="@drawable/bg_inline_suggestion_dark_rest" />
+</selector>
