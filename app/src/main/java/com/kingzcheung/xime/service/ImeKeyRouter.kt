@@ -1869,8 +1869,12 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 service.rimeEngine.discardClearUndo()
             }
             if (usesDirectFieldInput && routeDirectFieldKey(key, isShifted, hardwareEvent)) return@command
-            // fork：九键的「辅」和标调小键盘先给依序标调；别的键盘照原版。
-            if (forkTone.handle(key)) return@command
+            // fork：九键「声」键和标调小键盘先给依序标调；开声调小键盘时收起上游「辅」（两个不同时开）。
+            if (forkTone.handle(key)) {
+                if (forkTone.isOpen && service.candidateState.value.auxCodeOpen)
+                    auxCode.handle(AuxCodeController.DONE, null) { result -> if (result != null) sendTransformedResult(result) }
+                return@command
+            }
             // 统一辅助码（声调 / 笔画 / 形码）：「辅」、补码时的键先给它；没开辅助码时只比几个字符串。
             if (auxCode.handle(key, hardwareEvent, exactSwipe = customSwipe != null, isShifted = isShifted) { result -> if (result != null) sendTransformedResult(result) }) return@command
             // 双拼也读一次：辅助码开没开（` 送不送进 Rime）跟着方案走，见 [schemeCodeKey]。

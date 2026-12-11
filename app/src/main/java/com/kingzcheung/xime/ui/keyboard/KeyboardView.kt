@@ -1796,7 +1796,7 @@ fun KeyboardView(
                 cs.candidateFocus, cs.engineRevision, cs.candidateActions, state.inputProfile,
                 hardwareCandidateHighlight, glossRevision, auxCommentRevision, auxCommentActive, glossChinese, glossSwap,
                 liveGlide, englishGlide, sentenceEdit, sentenceCode, sentenceWord, sentenceWords, sentenceConfirmed,
-                strokeActive, strokeCode, barStrokeIndices, visibleAssociations, sentenceWordIndices, cs.auxCodeLabel, cs.isDeletionRecovery,
+                strokeActive, strokeCode, barStrokeIndices, visibleAssociations, sentenceWordIndices, cs.auxCodeLabel, cs.forkToneLabel, cs.isDeletionRecovery,
             ) {
                 if (sentenceEdit != null) {
                     val owner = sentenceEdit!!
@@ -1863,8 +1863,10 @@ fun KeyboardView(
                         candidateComments = shownComments,
                         inputText = cs.inputText,
                         // 辅助码只显示在拼音后面（“辅 ky·ˋ”），不进编码、不随回车上屏。
+                        // fork：九键依序标调的「声 ˋˊ」接在上游辅助码后面，两个可以同时有。
                         preeditText = cs.shownPreedit(state.inputProfile).let { shown ->
-                            if (cs.auxCodeLabel.isEmpty() || shown.isEmpty()) shown else shown + " " + cs.auxCodeLabel
+                            val aux = listOf(cs.auxCodeLabel, cs.forkToneLabel).filter { it.isNotEmpty() }.joinToString(" ")
+                            if (aux.isEmpty() || shown.isEmpty()) shown else "$shown $aux"
                         },
                         isComposing = cs.isComposing,
                         associationCandidates = if (cs.showsTypedEnglishWord) {
@@ -1947,10 +1949,10 @@ fun KeyboardView(
                 isComposing = cs.isComposing,
                 inputText = cs.inputText,
                 auxCodeOpen = cs.auxCodeOpen,
-                // fork：「九键标声调」开着时九键用「声」键，不出候选栏的「辅」。
-                chipTriggerEnabled = inputPreferences.auxCodeShowChip &&
-                    !(inputPreferences.forkT9Tones && isT9Schema(state.currentSchemaId)),
-                strokeToneEnabled = inputPreferences.auxCodeStroke || inputPreferences.auxCodeTone,
+                chipTriggerEnabled = inputPreferences.auxCodeShowChip,
+                // fork：「九键标声调」开着时九键声调归「声」键，上游「辅」只为笔画出。
+                strokeToneEnabled = inputPreferences.auxCodeStroke ||
+                    (inputPreferences.auxCodeTone && !(inputPreferences.forkT9Tones && isT9Schema(state.currentSchemaId))),
                 shapeAuxActive = shapeAuxActive,
             )
             ScaledCandidateBar(candidateBarScaleState.floatValue) {
@@ -2808,8 +2810,7 @@ fun KeyboardView(
                                 modifier = Modifier.fillMaxSize().then(cursorMod),
                                 t9Controller = t9Controller,
                             )
-                            // fork：「九键标声调」开着时九键的标调小键盘在九键布局里（ForkT9TonePad.kt），这里不盖。
-                            if (auxPad && !previewLetterLayout && !(keyboardState is KeyboardLayoutState.T9Pinyin && inputPreferences.forkT9Tones)) AuxCodePad(
+                            if (auxPad && !previewLetterLayout) AuxCodePad(
                                 onKeyPress = { key -> callbacks.onKeyPress(key, false) },
                                 onKeyPressDown = callbacks.onKeyPressDown,
                                 onKeyRelease = callbacks.onKeyRelease,
@@ -2821,7 +2822,9 @@ fun KeyboardView(
                                     }
                                 },
                                 showStrokes = inputPreferences.auxCodeStroke,
-                                showTones = inputPreferences.auxCodeTone,
+                                // fork：「九键标声调」开着时九键声调走「声」键（ForkT9TonePad.kt），上游小键盘不画声调那排。
+                                showTones = inputPreferences.auxCodeTone &&
+                                    !(keyboardState is KeyboardLayoutState.T9Pinyin && inputPreferences.forkT9Tones),
                                 keyBackgroundColor = keyBgColor, keyTextColor = keyTextColor,
                                 specialKeyBackgroundColor = specialKeyBgColor, specialKeyTextColor = specialKeyTextColor,
                                 panelColor = keyboardBgColor,

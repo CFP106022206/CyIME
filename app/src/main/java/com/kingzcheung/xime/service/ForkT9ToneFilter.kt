@@ -16,7 +16,7 @@ import kotlin.concurrent.thread
  * 只留在 fork：九键「依序标调」（用户 12-09）。
  *
  * 原版「辅」把声调记在「按下那刻输入结尾的那个字」上，打完一串再按只能管最后一个字，而且引擎一有条件就关掉
- * 联合解码和 CyLM，候选顺序跟平常不一样。这里九键改成：打完任意几个字按「辅」，第 1 次点声调标第 1 个字、
+ * 联合解码和 CyLM，候选顺序跟平常不一样。这里九键改成：打完任意几个字按「声」，第 1 次点声调标第 1 个字、
  * 第 2 次标第 2 个字……只在 Kotlin 端把引擎原本给的候选按声调过滤，不碰引擎，剩下的候选顺序和平常完全一样。
  *
  * - 候选第 i 个字对第 i 个声调（长度 k 的候选只比前 k 个）。读音按候选注释的拼音取：同拼法的读音里有这个调就算
@@ -26,13 +26,16 @@ import kotlin.concurrent.thread
  *   读完就停；读到上限一个都没有就留空（用户 12-09：「沒有符合的就留空」）。点声调不改引擎输入，已读的候选留着重筛。
  * - 点选、空格走的是候选文字 + 拼音注释（九键选词不按引擎序号），过滤后照样选得对。
  *   标点、回车上屏的仍是引擎的首选（[ImeTextCommit.commitCompositionAndLiteral]）。
- * - 九键的「辅」键面改写「声」。整串上屏或清空后自动收起、声调作废（[watchEnd]）。
- * - 开着时再按「辅」关掉声调筛选（全清、收起）；「完成」只收起，声调留着照样筛；收起后再按「辅」接着标。
- * - 只管九键；26 键、14 键的「辅」照原版。笔画先不做（用户 12-09：自己不用，以后要 PR 再补）。
+ * - 「声」键（[TOGGLE]，代替「!@#」那一格）。整串上屏或清空后自动收起、声调作废（[watchEnd]）。
+ * - 开着时再按「声」关掉声调筛选（全清、收起）；「完成」只收起，声调留着照样筛；收起后再按「声」接着标。
+ * - 只管九键；26 键、14 键照原版。1.16.10 起和上游「辅」分开（用户 12-11）：上游「辅」在九键上照它的设置出、
+ *   只给笔画（声调那排不画），两个小键盘开一个就收起另一个；声调只走这里。
  */
 internal class ForkT9ToneFilter(private val service: XimeInputMethodService) {
     companion object {
         const val PREFIX = "fork_tone_"
+        /** 「声」键：开、关声调小键盘（1.16.10 起和上游「辅」的 aux_code 分开）。 */
+        const val TOGGLE = "fork_tone_toggle"
         const val BACK = "fork_tone_back"
         const val CLEAR = "fork_tone_clear"
         const val DONE = "fork_tone_done"
@@ -103,7 +106,7 @@ internal class ForkT9ToneFilter(private val service: XimeInputMethodService) {
 
     private fun isT9(): Boolean = isT9Schema(service.uiState.value.currentSchemaId)
 
-    /** 设置「九键与 14 键 › 九键标声调」（默认开）。只在按「辅」和小键盘的键时读。 */
+    /** 设置「九键与 14 键 › 九键标声调」（默认开）。只在按「声」、小键盘的键和上游「辅」时读。 */
     private fun enabled(): Boolean = com.kingzcheung.xime.settings.SettingsPreferences.getPrefsPublic(service)
         .getBoolean(com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.FORK_T9_TONES_KEY, true)
 
@@ -118,20 +121,22 @@ internal class ForkT9ToneFilter(private val service: XimeInputMethodService) {
         return if (shift < 0) emptyList() else s.tones.drop(shift)
     }
 
-    /** 按键队列里先问这里：九键的「辅」和标调小键盘的键。别的键、别的键盘返回 false，照原版处理。 */
+    /** 按键队列里先问这里：「声」键和标调小键盘的键；上游「辅」只看一眼（收起声调小键盘）就放行。别的键返回 false，照原版处理。 */
     fun handle(key: String): Boolean {
         val mine = key.startsWith(PREFIX)
-        if (key != AuxCodeController.KEY && !mine) return false
-        // 「九键标声调」关着时「辅」交还上游辅助码。
-        if (!isT9() || !enabled()) {
-            if (mine) { reset(); return true }
+        if (key == AuxCodeController.KEY) {
+            // 上游「辅」（九键上只剩笔画）：声调小键盘开着就先收起，声调留着照样筛；键照常交给上游。
+            if (state.open && isT9() && enabled()) update(state.copy(open = false), state)
             return false
         }
+        if (!mine) return false
+        // 「九键标声调」关着或不在九键：fork 自己的键只清状态。
+        if (!isT9() || !enabled()) { reset(); return true }
         val s = state
         val composing = service.candidateState.value.isComposing
         val next = when {
-            key == AuxCodeController.KEY -> when {
-                // 开着时再按「辅」= 不筛了：声调全清、收起（用户 12-09）。只收起、留着筛用「完成」。
+            key == TOGGLE -> when {
+                // 开着时再按「声」= 不筛了：声调全清、收起（用户 12-09）。只收起、留着筛用「完成」。
                 s.open -> State()
                 !composing -> s
                 s.tones.isEmpty() -> State(base = partialChars(), open = true)
@@ -184,8 +189,8 @@ internal class ForkT9ToneFilter(private val service: XimeInputMethodService) {
         val open = s.open
         service.mainHandler.post {
             val current = service.candidateState.value
-            if (current.auxCodeLabel != shown || current.auxCodePad != open || current.auxCodeOpen != open)
-                service.candidateState.value = current.copy(auxCodeLabel = shown, auxCodePad = open, auxCodeOpen = open)
+            if (current.forkToneLabel != shown || current.forkToneOpen != open)
+                service.candidateState.value = current.copy(forkToneLabel = shown, forkToneOpen = open)
         }
     }
 
@@ -246,6 +251,12 @@ internal class ForkT9ToneFilter(private val service: XimeInputMethodService) {
 
     /** 标着调时展开页、候选栏续读都交给 [read]。 */
     val filtering: Boolean get() = isT9() && effectiveTones().isNotEmpty()
+
+    /** 声调小键盘开着（ImeKeyRouter 用来收起上游「辅」，两个小键盘不同时开）。 */
+    val isOpen: Boolean get() = state.open
+
+    /** 九键上声调归 fork（开着「九键标声调」）：上游不把九键手势出的数字当声调（AuxCodeController.acceptsCommittedText）。 */
+    fun ownsTones(): Boolean = isT9() && enabled()
 
     private fun read(revision: Long) {
         job?.cancel()

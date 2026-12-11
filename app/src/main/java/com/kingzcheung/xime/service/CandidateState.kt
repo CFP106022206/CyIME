@@ -59,6 +59,12 @@ data class CandidateState(
     val auxCodePad: Boolean = false,
     /** 「辅」开着（「辅」键高亮，再按收起）。 */
     val auxCodeOpen: Boolean = false,
+    /**
+     * fork（ios-look）：九键依序标调（ForkT9ToneFilter）拼音后面的「声 ˋˊ」、声调小键盘开着没。
+     * 和上游辅助码的 [auxCodeLabel]、[auxCodeOpen] 分开记：两边各管各的，九键上可以同时有笔画「辅」和声调。
+     */
+    val forkToneLabel: String = "",
+    val forkToneOpen: Boolean = false,
 ) {
     /** 候选栏现在放的是不是计算器结果。 */
     val showsCalculator: Boolean get() = calculatorCandidates.isNotEmpty() && calculatorCandidates == candidates

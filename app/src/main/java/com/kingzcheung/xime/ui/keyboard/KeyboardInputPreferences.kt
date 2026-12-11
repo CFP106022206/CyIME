@@ -347,7 +347,8 @@ data class KeyboardInputPreferences(
     val t9SpaceSwipeUpZero: Boolean = false,
     /**
      * fork（ios-look）：九键标声调（[FORK_T9_TONES_KEY]，默认开）。开着时九键打中文，「!@#」那一格换成「声」键，
-     * 按了换成声调小键盘依序标调（ForkT9ToneFilter），不靠「辅助码」开关；九键上不出上游候选栏的「辅」。关着时照上游。
+     * 按了换成声调小键盘依序标调（ForkT9ToneFilter），不靠「辅助码」开关。上游候选栏的「辅」照它的设置出，
+     * 九键上只给笔画（声调归「声」，手势出的数字不当声调）。关着时照上游。
      */
     val forkT9Tones: Boolean = true,
     /** 长按语言键弹出列表，与空格长按分开设置；默认 0.15 秒（2026-10-13 用户要求）。 */

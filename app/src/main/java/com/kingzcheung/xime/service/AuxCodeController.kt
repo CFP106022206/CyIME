@@ -227,7 +227,9 @@ internal class AuxCodeController(private val service: XimeInputMethodService) {
         if (state.isAsciiMode || !layoutSupports(state.inputProfile) || !hasActiveOrQueuedComposition()) return null
         val c = text.singleOrNull() ?: return null
         return when {
-            toneOfDigit(c) != null && ((open && (toneOn() || toneDigitsOn())) || toneDigitsOn()) -> text
+            // fork（ios-look）：开着「九键标声调」时九键声调只走「声」键，手势出的数字照常上屏。
+            toneOfDigit(c) != null && !service.keyRouter.forkTone.ownsTones() &&
+                ((open && (toneOn() || toneDigitsOn())) || toneDigitsOn()) -> text
             (c == ';' || c == '；') && semicolonTriggersAux() -> ";"
             c in 'A'..'Z' && uppercaseAuxAppliesToCurrentInput(hardwareEvent = null) -> text
             else -> null

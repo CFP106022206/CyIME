@@ -136,10 +136,8 @@ fun T9KeyboardLayout(
     val configuration = LocalConfiguration.current
     val isLandscape = !isFloatingMode && configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-    // fork：「九键标声调」开着时辅助码状态都是依序标调的（「辅」先给它），退格照 1.16.8 直接删编码。
-    val forkTones = LocalKeyboardInputPreferences.current.forkT9Tones
+    // fork：依序标调的声调不归退格管（整串上屏或删空才作废），这里只剩上游辅助码（九键上是笔画）。
     fun handleDelete() {
-        if (forkTones) { t9Delete(controller, callbacks, onKeyPress); return }
         val cs = candidateState.value
         if (cs.auxCodeLabel.isNotEmpty()) {
             onKeyPress("delete")

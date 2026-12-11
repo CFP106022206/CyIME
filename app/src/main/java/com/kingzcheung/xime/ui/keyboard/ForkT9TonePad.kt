@@ -73,8 +73,8 @@ internal fun RowScope.ForkT9TonePadOr(
     /** 平常的主键区和右栏。 */
     keys: @Composable RowScope.() -> Unit,
 ) {
-    val open by remember(candidateState) { derivedStateOf { candidateState.value.auxCodePad } }
-    // 「九键标声调」关着时这是上游辅助码的小键盘（KeyboardView 里盖上去），不换。
+    val open by remember(candidateState) { derivedStateOf { candidateState.value.forkToneOpen } }
+    // 上游辅助码的小键盘在 KeyboardView 里盖上去，这里只管 fork 的声调小键盘。
     if (!open || !LocalKeyboardInputPreferences.current.forkT9Tones) {
         keys()
         return
@@ -229,7 +229,7 @@ internal fun ForkT9ModeKey(
     val tones = slot == FORK_SYMBOL_MODE_SLOT && LocalKeyboardInputPreferences.current.forkT9Tones && !uiState.isAsciiMode &&
         com.kingzcheung.xime.service.AuxCodeController.layoutSupports(uiState.inputProfile)
     val shown by remember(candidateState) {
-        derivedStateOf { candidateState.value.let { it.auxCodeOpen || it.isComposing && it.inputText.isNotEmpty() } }
+        derivedStateOf { candidateState.value.let { it.forkToneOpen || it.isComposing && it.inputText.isNotEmpty() } }
     }
     if (!tones || !shown) {
         KeyboardModeKey(slot = slot, onKeyPress = onKeyPress, backgroundColor = backgroundColor, textColor = textColor,
@@ -238,13 +238,13 @@ internal fun ForkT9ModeKey(
             ctrlTargets = ctrlTargets, onCtrlShortcut = onCtrlShortcut)
         return
     }
-    val opened = candidateState.value.auxCodeOpen
+    val opened = candidateState.value.forkToneOpen
     ForkToneKeyColors(opened, backgroundColor, textColor) { keyBackground, keyText ->
         KeyButton(
             text = "声",
             fontSize = 16.sp,
-            onClick = { onKeyPress(com.kingzcheung.xime.service.AuxCodeController.KEY) },
-            onPress = { onKeyPressDown?.invoke(com.kingzcheung.xime.service.AuxCodeController.KEY) },
+            onClick = { onKeyPress(ForkT9ToneFilter.TOGGLE) },
+            onPress = { onKeyPressDown?.invoke(ForkT9ToneFilter.TOGGLE) },
             backgroundColor = keyBackground, textColor = keyText,
             modifier = modifier.testTag("t9-aux-key"),
             shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
