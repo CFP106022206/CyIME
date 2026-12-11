@@ -685,8 +685,7 @@ fun CandidateBar(
         val edgeCorner = if (edgeStyle == EdgeButtonStyle.CONCENTRIC) FloatingKeyboardCardCorner - 6.dp else null
         // 报给自动填充：下次要建议时，胶囊按键盘现在的字色、强调色画，最宽到「<」和收起键之间那块（见 [AutofillSuggestionBar]）。
         val autofillTextArgb = protectedVisuals.textColor.takeIf { it.isSpecified }?.toArgb() ?: 0
-        // fork（ios-look）：胶囊细边用动作回车色，主题没有时用强调色（用户 12-11）。
-        val autofillAccentArgb = forkActiveGlyphTint(protectedVisuals.accentColor).takeIf { it.isSpecified }?.toArgb() ?: 0
+        val autofillAccentArgb = protectedVisuals.accentColor.takeIf { it.isSpecified }?.toArgb() ?: 0
         val autofillRoomPx = with(rowDensity) {
             (effectiveRowWidth - (edgeSlot ?: 40.dp) * 2 - AUTOFILL_ROW_PADDING * 2).roundToPx()
         }

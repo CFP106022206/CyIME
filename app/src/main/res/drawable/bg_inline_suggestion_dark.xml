@@ -1,28 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 自动填充建议胶囊：上游和剪贴板胶囊一样两头圆、细边、淡底（12-02）。
-     fork（ios-look，12-11）：改成 8dp 圆角方形（同候选选中框、字母键）、透明底、不透明细边；
-     整张会被染成动作回车色（主题没有时用强调色），这里只定深浅。 -->
-<ripple xmlns:android="http://schemas.android.com/apk/res/android"
-    android:color="#FFFFFFFF">
+<!-- 自动填充建议胶囊：上游和剪贴板胶囊一样两头圆、细边、淡底（12-02）。整张会被染成键盘的强调色，这里只定深浅。
+     fork（ios-look，12-11）：
+     - 改成 12dp 圆角方形（_rest / _pressed 两张）。
+     - 按下的高亮晚 120ms 才出（animated-selector 的过渡先停在平常的样子）：横滑时手指一碰，密码管理器那边的胶囊
+       马上就是「按下」，手指移过一小段系统才把手势交给键盘、胶囊收到取消；上游的水波一碰就亮。
+       这样只是滑过去不亮，按住才亮；松开马上恢复。 -->
+<animated-selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item
-        android:bottom="4dp"
-        android:top="4dp">
-        <shape android:shape="rectangle">
-            <corners android:radius="8dp" />
-            <solid android:color="#00000000" />
-            <stroke
-                android:width="1dp"
-                android:color="#FFFFFFFF" />
-        </shape>
-    </item>
-    <!-- 底是透明的，按下的水波要有自己的遮罩，不然只在细边上闪。 -->
+        android:id="@+id/fork_autofill_pressed"
+        android:drawable="@drawable/bg_inline_suggestion_dark_pressed"
+        android:state_pressed="true" />
     <item
-        android:id="@android:id/mask"
-        android:bottom="4dp"
-        android:top="4dp">
-        <shape android:shape="rectangle">
-            <corners android:radius="8dp" />
-            <solid android:color="#FFFFFFFF" />
-        </shape>
-    </item>
-</ripple>
+        android:id="@+id/fork_autofill_rest"
+        android:drawable="@drawable/bg_inline_suggestion_dark_rest" />
+    <transition
+        android:fromId="@id/fork_autofill_rest"
+        android:toId="@id/fork_autofill_pressed">
+        <animation-list android:oneshot="true">
+            <item
+                android:drawable="@drawable/bg_inline_suggestion_dark_rest"
+                android:duration="120" />
+            <item
+                android:drawable="@drawable/bg_inline_suggestion_dark_pressed"
+                android:duration="1" />
+        </animation-list>
+    </transition>
+</animated-selector>
