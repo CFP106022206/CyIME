@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.viewinterop.AndroidView
@@ -36,6 +37,8 @@ fun InlineSuggestionView(
     suggestion: Any?,
     modifier: Modifier = Modifier,
     maxWidthPx: Int = 0,
+    /** fork（ios-look）：横滑时按建议条可见那段裁图层，见 ForkAutofillScroll.kt。 */
+    forkClip: ForkSurfaceClip? = null,
 ) {
     if (!AndroidPlatform.inlineSuggestions) return
 
@@ -73,7 +76,9 @@ fun InlineSuggestionView(
                         (view.parent as? ViewGroup)?.removeView(view)
                         view
                     },
-                    modifier = Modifier.fillMaxHeight().then(widthModifier),
+                    modifier = Modifier.fillMaxHeight().then(widthModifier).then(
+                        if (forkClip != null) Modifier.onGloballyPositioned { view.forkClipToStrip(it, forkClip) }
+                        else Modifier),
                     update = { it.keepSurfaceVisible() },
                 )
             }

@@ -1514,6 +1514,11 @@ private fun AutofillSuggestionBar(
                     }
                 }
             }
+            // fork（ios-look）：横滑，不分页（ForkAutofillScroll.kt）。
+            if (FORK_AUTOFILL_SCROLL) {
+                ForkAutofillScrollRow(suggestions, roomPx)
+                return@BoxWithConstraints
+            }
             val fallbackChipPx = with(density) { 180.dp.roundToPx() }
             val widths = suggestions.map { com.kingzcheung.xime.service.InlineSuggestionViews.inflatedWidth(it, fallbackChipPx) }
             var pages = autofillPages(widths, roomPx, gapPx)
