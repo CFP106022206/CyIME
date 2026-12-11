@@ -37,8 +37,8 @@ import kotlin.math.floor
  */
 internal const val FORK_AUTOFILL_SCROLL = true
 
-/** 建议条可见那一段（根坐标，像素）；胶囊位置变了按它裁。 */
-internal class ForkSurfaceClip {
+/** 建议条可见那一段（根坐标，像素）；胶囊位置变了按它裁。public：上游 [InlineSuggestionView] 是 public，参数类型不能是 internal。 */
+class ForkSurfaceClip {
     var strip: Rect? = null
 }
 
