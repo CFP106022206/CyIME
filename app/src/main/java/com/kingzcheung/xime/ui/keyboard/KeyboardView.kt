@@ -3278,7 +3278,8 @@ fun KeyboardView(
             // 面板里换页（菜单进剪贴板、表情和符号互换等）新页快速淡入；符号页打开没有揭幕，打开本身也淡入。
             Box(Modifier.fillMaxSize().then(if (state.themeId == com.kingzcheung.xime.ui.theme.TransparentGlassTheme.ID &&
                 retainedOverlay?.route is OverlayRoute.Symbol) Modifier else Modifier.cySwapFadeIn(retainedOverlay?.route?.let { it::class },
-                fadeOnFirst = symbolPageSwap, slideDp = 8.dp))) {
+                // fork（ios-look）：只淡入、不从下往上滑（用户 12-21：九键进数字、符号页那一下往上滑很突兀；上游 8dp）。
+                fadeOnFirst = symbolPageSwap, slideDp = 0.dp))) {
             when (val p = retainedOverlay) {
                 is KeyboardPage.Overlay -> when (p.route) {
                     is OverlayRoute.Menu -> MenuBar(
