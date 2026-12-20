@@ -213,7 +213,6 @@ private fun NumberRows(
     specialKeyTextColor: Color = Color.White,
     enterKeyText: String = "确定",
 ) {
-    val modeWeight = NineGridFrame.BOTTOM_MODE
     // 左栏符号和数字键同一个字号（用户 11-18：符号和按键字号不一样）。
     val symFontSize = if (compactMode) 16.sp else KeyboardKeyMetrics.LabelSize
     val keyFontSize = if (compactMode) 16.sp else androidx.compose.ui.unit.TextUnit.Unspecified
@@ -286,16 +285,21 @@ private fun NumberRows(
             // 分体九键只留「符」：「返回」回九键没用（九键就在旁边那半），0 补上它的宽（[LocalT9SplitHalf]）。
             val modeSlots = if (LocalT9SplitHalf.current) listOf(1)
                 else com.kingzcheung.xime.keyboard.modeSlotOrder(LocalKeyboardInputPreferences.current.swapModeKeys)
-            for (slot in modeSlots)
+            // fork（ios-look）：底排和九键一格对一格（用户 12-21：数字页底排宽度和九键不一样）。第一个模式键和左栏同宽
+            // （九键的 !@#），第二个照九键的 123（[NineGridFrame.BOTTOM_MODE]），0 在空格的位置，「.」在语言键的位置，
+            // 回车和右栏同宽。上游是两个模式键各 BOTTOM_MODE、「.」和回车各一个右栏宽，总宽和上面三排对不上。
+            val forkZeroWeight = NineGridFrame.MAIN - NineGridFrame.BOTTOM_LANGUAGE - (modeSlots.size - 1) * NineGridFrame.BOTTOM_MODE
+            for ((slotIndex, slot) in modeSlots.withIndex())
                 KeyboardModeKey(slot = slot, page = KeyboardInputPage.NUMBERS,
                 onKeyPress = onKeyPress, backgroundColor = specialKeyBackgroundColor,
-                textColor = specialKeyTextColor, modifier = Modifier.weight(modeWeight),
+                textColor = specialKeyTextColor,
+                modifier = Modifier.weight(if (slotIndex == 0) NineGridFrame.SIDE else NineGridFrame.BOTTOM_MODE),
                 onKeyPressDown = onKeyPressDown, shadowEnabled = shadowEnabled,
                 shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius)
             val zeroMenu = KeyLongPressCatalog.digitMenu("0", colIndex = 2, colCount = 5)
             SwipeableKeyButton(text = "0", isTypingKey = true, onClick = { onKeyPress("0") },
                 backgroundColor = keyBackgroundColor, textColor = keyTextColor,
-                modifier = Modifier.weight(NineGridFrame.MAIN - modeSlots.size * modeWeight).testTag("number-zero"), onPress = { onKeyPressDown?.invoke("0") },
+                modifier = Modifier.weight(forkZeroWeight).testTag("number-zero"), onPress = { onKeyPressDown?.invoke("0") },
                 badgeText = zeroMenu?.anchor,
                 longPressItems = zeroMenu?.items,
                 longPressCenterItems = zeroMenu?.centerItems.orEmpty(),
@@ -312,7 +316,7 @@ private fun NumberRows(
             val bottomSwipeUp = LocalKeyboardInputPreferences.current.bottomPunctuationSwipeUp
             SwipeableKeyButton(text = ".", onClick = { onKeyPress(".") },
                 backgroundColor = keyBackgroundColor, textColor = keyTextColor,
-                modifier = Modifier.weight(NineGridFrame.ACTION).testTag("number-dot-key"), onPress = { onKeyPressDown?.invoke(".") },
+                modifier = Modifier.weight(NineGridFrame.BOTTOM_LANGUAGE).testTag("number-dot-key"), onPress = { onKeyPressDown?.invoke(".") },
                 swipeText = NUMBER_DOT_ALTERNATE, symbolInputText = NUMBER_DOT_ALTERNATE,
                 onSwipe = { onKeyPress(NUMBER_DOT_ALTERNATE) }, onSwipeStateChange = onSwipeStateChange,
                 followSymbolSwipeDirection = !bottomSwipeUp, keepSymbolSwipeOnLongPress = bottomSwipeUp,
