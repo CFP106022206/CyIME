@@ -412,13 +412,16 @@ private fun NumberSymbolKey(
             .background(if (isPressed) frostedKeyColor(backgroundColor, textColor, frostedGlass,
                 legacyStateColor = backgroundColor.copy(alpha = 0.7f), pressed = true) else Color.Transparent)
             .pointerInput(Unit) {
+                // fork（ios-look）：左栏能上下拖，按键反馈和候选栏一样点中才给，拖动时不震（用户 12-21，同九键左栏 T9CandidateItem）。
                 detectTapGestures(onPress = {
                     keyDown = true
-                    currentOnPress?.invoke()
                     tryAwaitRelease()
                     keyDown = false
+                }, onTap = {
+                    currentOnPress?.invoke()
                     currentOnRelease?.invoke()
-                }, onTap = { currentOnClick() })
+                    currentOnClick()
+                })
             }, contentAlignment = Alignment.Center
     ) {
         val fittedSize = keyLabelSizeSp(text, fontSize.value, maxWidth.value, maxHeight.value - 4f, density.fontScale,
