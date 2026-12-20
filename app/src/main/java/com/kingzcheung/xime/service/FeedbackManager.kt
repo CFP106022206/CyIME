@@ -420,6 +420,7 @@ class FeedbackManager(private val context: Context) {
         deleteRepeat: Boolean = false) {
         // 未开启松手反馈时，不必读取系统触觉设置。
         if (keyUp && !hapticOnKeyUp) return
+        if (keyUp && android.os.SystemClock.uptimeMillis() < forkSkipKeyUpUntil) return // fork：连删松手已震过
         if (hapticMode == HapticMode.Disabled) return
         val systemEnabled = systemHapticEnabled()
         if (hapticMode == HapticMode.FollowingSystem && !systemEnabled) return
@@ -506,6 +507,23 @@ class FeedbackManager(private val context: Context) {
     private var lastDeletePressUptime = 0L
     private var lastDeleteHapticUptime = 0L
 
+    /**
+     * fork（ios-look）：按住删除键连删时像 Gboard（用户 12-21）：按下那一下照常震，连删过程中不震（声音照旧），
+     * 松手时再震一下。连删开始、结束由删除键的连删会话报过来（ImeKeyboardCallbacks 的 startDeleteHold），所有布局的删除键都走它。
+     */
+    private var forkDeleteHolding = false
+    /** 连删松手那一下已经震过：紧跟着的「按键抬起振动」不再叠一下。 */
+    private var forkSkipKeyUpUntil = 0L
+
+    fun forkDeleteHoldStarted() { forkDeleteHolding = true }
+
+    fun forkDeleteHoldEnded(view: View) {
+        if (!forkDeleteHolding) return
+        forkDeleteHolding = false
+        hapticFeedback(view, type = KeyFeedbackType.DELETE)
+        forkSkipKeyUpUntil = android.os.SystemClock.uptimeMillis() + 100L
+    }
+
     fun performKeyPressDownEffect(key: String, view: View, nowUptime: Long = android.os.SystemClock.uptimeMillis()) {
         val type = KeyFeedbackType.fromKey(key)
         playKeySound(type.sound)
@@ -517,6 +535,7 @@ class FeedbackManager(private val context: Context) {
         val speed = deleteRepeatSpeed
         val repeat = isDeleteRepeat(nowUptime, lastDeletePressUptime, speed.repeatGapMs)
         lastDeletePressUptime = nowUptime
+        if (forkDeleteHolding) return // fork：连删中不震，松手再震（forkDeleteHoldEnded）
         val customLong = if (hapticMode == HapticMode.Enabled) longPressDuration else 0L
         if (repeat && !deleteRepeatHapticDue(nowUptime, lastDeleteHapticUptime, deleteRepeatHapticGapMs(speed, customLong))) return
         lastDeleteHapticUptime = nowUptime

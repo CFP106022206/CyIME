@@ -85,12 +85,14 @@ internal fun rememberImeKeyboardCallbacks(
             },
             undo = UndoCallbacks(
                 startDeleteHold = start@{
+                    // fork（ios-look）：连删中不震、松手震一下（FeedbackManager.forkDeleteHoldStarted / Ended）。
+                    service.feedbackManager.forkDeleteHoldStarted()
                     if (!com.kingzcheung.xime.settings.LayoutFeatures.supports(
                             com.kingzcheung.xime.settings.LayoutFeature.HELD_DELETE_UNDO, service.uiState.value.inputProfile))
-                        return@start DeleteHoldSession {}
+                        return@start DeleteHoldSession { service.feedbackManager.forkDeleteHoldEnded(view) }
                     val held = ImeHeldBackspace(service, state.inputSessionId)
                     held.start()
-                    DeleteHoldSession(held::finish)
+                    DeleteHoldSession { held.finish(); service.feedbackManager.forkDeleteHoldEnded(view) }
                 },
                 onUndoForget = { service.keyRouter.undoForgetCandidate() },
                 onDismissForgetUndo = { service.keyRouter.dismissForgetUndo() },
