@@ -697,6 +697,7 @@ private fun T9KeyboardContent(
                             approximate = option?.near == true,
                             fitWidth = true,
                             fitTo = if (showCandidates) displayItems else emptyList(),
+                            forkInkCenter = option == null, // fork：空闲时的标点按字形居中
                             modifier = Modifier.fillMaxWidth().height(metrics.rowHeightDp.dp)
                                 .testTag("t9-pinyin-option:$index")
                                 .semantics { if (option != null) selected = isSelected }
@@ -1301,6 +1302,8 @@ internal fun T9CandidateItem(
     fitWidth: Boolean = false,
     /** 同一栏的全部读音，整栏按最宽的一个用同一个字号（见 [FittedRailText]）。 */
     fitTo: List<String> = emptyList(),
+    /** fork（ios-look）：标点按字形墨迹居中（ForkRailGlyph.kt）。 */
+    forkInkCenter: Boolean = false,
 ) {
     var keyDown by remember { mutableStateOf(false) }
     val isPressed = LocalKeyboardInputPreferences.current.keyHighlightEnabled && keyDown
@@ -1354,7 +1357,8 @@ internal fun T9CandidateItem(
             }
         } else {
             FittedRailText(shown, if (approximate) approximateRailColor(textColor) else textColor, fontSize,
-                FontWeight.Normal, approximate, if (fitWidth) available else null, modifierWithMeaning, fitTo = fitTo)
+                FontWeight.Normal, approximate, if (fitWidth) available else null, modifierWithMeaning, fitTo = fitTo,
+                forkInkCenter = forkInkCenter)
         }
     }
 }
@@ -1380,6 +1384,8 @@ internal fun FittedRailText(
      * 原来每个各自缩，zhuang 比 a 小，点中一个又因为高亮框窄了一点再缩一次）。
      */
     fitTo: List<String> = emptyList(),
+    /** fork（ios-look）：按字形墨迹居中（ForkRailGlyph.kt）。 */
+    forkInkCenter: Boolean = false,
 ) {
     val style = TextStyle(fontSize = fontSize, fontFamily = AppFonts.candidateFontFamily, fontWeight = fontWeight)
     val fitted = if (maxWidth == null) fontSize else {
@@ -1396,7 +1402,7 @@ internal fun FittedRailText(
     }
     Text(
         text = text,
-        modifier = modifier,
+        modifier = if (forkInkCenter) modifier.forkInkCentered(text, fitted) else modifier,
         color = color,
         fontSize = fitted,
         fontWeight = fontWeight,

@@ -1078,6 +1078,7 @@ private fun SizedExpandedLeftRail(state: CandidatePageState, callbacks: Candidat
                         isSelected = index == state.railSelectedPinyinIndex,
                         approximate = state.railPinyinNear.getOrNull(index) == true, fitWidth = pinyin,
                         fitTo = if (pinyin) items else emptyList(),
+                        forkInkCenter = !pinyin, // fork：标点按字形居中（ForkRailGlyph.kt）
                         modifier = Modifier.fillMaxWidth().height(rowHeight))
                 }
             }
