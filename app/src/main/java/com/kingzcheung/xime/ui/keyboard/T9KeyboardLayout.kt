@@ -1311,7 +1311,6 @@ internal fun T9CandidateItem(
     val currentOnPress by rememberUpdatedState(onPress)
     // 和字母键一样松手也给「按键抬起震动」（用户 11-23：九键抬起震动无效）。
     val currentOnRelease by rememberUpdatedState(keyReleaseOrShared(null, onPress != null))
-    val feedbackScope = rememberCoroutineScope()
     BoxWithConstraints(
         modifier = modifier.then(gamepadTarget(GamepadTargetKind.RAIL))
             .fillMaxWidth()
@@ -1320,24 +1319,17 @@ internal fun T9CandidateItem(
                 legacyStateColor = backgroundColor.copy(alpha = 0.7f), pressed = true,
             ) else Color.Transparent)
             .pointerInput(Unit) {
+                // fork（ios-look）：左栏能上下拖，按键反馈（声音、振动）和候选栏一样在点中时才给（用户 12-21：拖动时第一下不要震；
+                // 候选拖动不震、点了才震）。上游按下就给。拖走（按下被取消）不给，松手的抬起振动也只在点中时给。
                 detectTapGestures(onPress = {
                     keyDown = true
-                    // fork（ios-look）：左栏能上下拖，按键反馈（声音、振动）晚 100ms 给，和系统的滚动列表一样：
-                    // 拖动的那一下不震（用户 12-21）；点得快、100ms 内就松手的，松手时补上。拖走（按下被取消）松手也不震。
-                    var fed = false
-                    val feed = feedbackScope.launch {
-                        delay(FORK_RAIL_PRESS_FEEDBACK_DELAY_MS)
-                        fed = true
-                        currentOnPress?.invoke()
-                    }
-                    val released = tryAwaitRelease()
-                    feed.cancel()
+                    tryAwaitRelease()
                     keyDown = false
-                    if (released) {
-                        if (!fed) currentOnPress?.invoke()
-                        currentOnRelease?.invoke()
-                    }
-                }, onTap = { currentOnClick() })
+                }, onTap = {
+                    currentOnPress?.invoke()
+                    currentOnRelease?.invoke()
+                    currentOnClick()
+                })
             },
         contentAlignment = Alignment.Center
     ) {
@@ -1362,9 +1354,6 @@ internal fun T9CandidateItem(
         }
     }
 }
-
-/** fork（ios-look）：九键左栏按下后等这么久才给按键反馈，见 [T9CandidateItem]（同 ViewConfiguration.getTapTimeout）。 */
-internal const val FORK_RAIL_PRESS_FEEDBACK_DELAY_MS = 100L
 
 /** 相近读音的字色：同一字色淡一些，配下划线；选中时仍用强调色。 */
 internal fun approximateRailColor(textColor: Color): Color = textColor.copy(alpha = textColor.alpha * 0.62f)
