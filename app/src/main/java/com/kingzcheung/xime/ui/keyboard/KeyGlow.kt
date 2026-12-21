@@ -200,7 +200,7 @@ internal fun Modifier.keyGlow(
             drawContent() // Keep glyphs sharp, above the light.
         }
     }
-}
+}.forkKeyLabelFade() // fork（ios-look）：九键↔数字页、声调小键盘换页时只淡键上的字（ForkKeyLabelFade.kt）
 
 internal enum class SlideGlowStep { PRESS, RELEASE, NONE }
 

@@ -372,6 +372,7 @@ private fun NumberSymbolRail(
         val rowHeight = maxHeight / NineGridFrame.SIDE_VISIBLE_SLOTS
         val railState = rememberLazyListState()
         LazyColumn(state = railState, modifier = Modifier.fillMaxSize().testTag("number-symbol-rail")
+            .forkKeyLabelFade() // fork：九键换过来时左栏的字也只淡字（ForkKeyLabelFade.kt）
             .gamepadScrollRegion(railState, horizontal = false)
             .railScrollIndicator(railState, textColor.copy(alpha = 0.35f))) {
             itemsIndexed(symbols) { index, symbol ->

@@ -664,6 +664,7 @@ private fun T9KeyboardContent(
                 LazyColumn(
                     state = railState,
                     modifier = Modifier.fillMaxSize().testTag("t9-pinyin-options")
+                        .forkKeyLabelFade() // fork：换到数字页时左栏的字也只淡字（ForkKeyLabelFade.kt）
                         .gamepadScrollRegion(railState, horizontal = false)
                         .railScrollIndicator(railState, keyTextColor.copy(alpha = 0.35f)),
                     verticalArrangement = Arrangement.spacedBy(0.dp)
