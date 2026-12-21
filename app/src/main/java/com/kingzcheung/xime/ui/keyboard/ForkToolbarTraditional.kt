@@ -33,6 +33,9 @@ private const val FORK_GLYPH_FADE_MS = 250
  */
 internal const val FORK_VOICE_READY_MARK = true
 
+/** 听写时随音量放大的光圈画成圆角矩形（圆角同候选选中框），不画正圆（用户 12-21）。工具栏和收起后的悬浮条共用。 */
+internal const val FORK_VOICE_HALO_ROUNDED = true
+
 /** 语音转写中画不画转圈。 */
 internal const val FORK_VOICE_PROCESSING_RING = false
 

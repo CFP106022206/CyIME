@@ -1310,9 +1310,19 @@ internal fun microphoneLevel(peak: Float): Float {
  * 麦克风音量光圈：以控件中心画正圆，静音 30dp（比 22dp 图标大一圈），满音量 42dp。
  * 展开键盘的工具栏和收起后的悬浮条共用，外观一致。
  */
-internal fun Modifier.microphoneLevelHalo(level: () -> Float, color: Color): Modifier = drawBehind {
-    val value = level()
-    drawCircle(color.copy(alpha = 0.30f + 0.30f * value), radius = (30.dp.toPx() + 12.dp.toPx() * value) / 2f)
+internal fun Modifier.microphoneLevelHalo(level: () -> Float, color: Color): Modifier {
+    // fork（ios-look）：光圈改成圆角矩形，圆角和候选选中框、字母键一样（用户 12-21）。大小、透明度照上游。
+    val forkCorner = if (FORK_VOICE_HALO_ROUNDED) candidateHighlightCorner() else null
+    return drawBehind {
+        val value = level()
+        val haloColor = color.copy(alpha = 0.30f + 0.30f * value)
+        val side = 30.dp.toPx() + 12.dp.toPx() * value
+        if (forkCorner != null) drawRoundRect(haloColor,
+            topLeft = androidx.compose.ui.geometry.Offset((size.width - side) / 2f, (size.height - side) / 2f),
+            size = androidx.compose.ui.geometry.Size(side, side),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(forkCorner.toPx()))
+        else drawCircle(haloColor, radius = side / 2f)
+    }
 }
 
 @Composable
