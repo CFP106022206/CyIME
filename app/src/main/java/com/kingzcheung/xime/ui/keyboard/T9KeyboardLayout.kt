@@ -1337,7 +1337,18 @@ internal fun T9CandidateItem(
         // 选中、没选中按同一个宽度缩（选中的高亮框左右各占 3dp），点一下读音不再变小一号。
         val available = maxWidth - 12.dp
         val modifierWithMeaning = if (approximate) Modifier.semantics { contentDescription = "相近读音 $text" } else Modifier
-        if (isSelected) {
+        if (FORK_RAIL_SELECTED_TINT) {
+            // fork（ios-look）：选中的读音不画缩小的强调色底框，只把字换成动作回车色（主题没有时用强调色），
+            // 和工具栏简繁开着时一样，字色渐变（用户 12-21：点完最后一个字的拼音，那个小框停在那里很突兀）。
+            val target = when {
+                isSelected -> forkActiveGlyphTint(accentColor)
+                approximate -> approximateRailColor(textColor)
+                else -> textColor
+            }
+            FittedRailText(shown, forkFadedTint(target, true), fontSize,
+                if (isSelected) FontWeight.Medium else FontWeight.Normal, approximate,
+                if (fitWidth) available else null, modifierWithMeaning, fitTo = fitTo, forkInkCenter = forkInkCenter)
+        } else if (isSelected) {
             Box(
                 modifier = modifierWithMeaning
                     .clip(RoundedCornerShape(5.dp))

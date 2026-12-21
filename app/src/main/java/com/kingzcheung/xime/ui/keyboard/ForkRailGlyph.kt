@@ -18,6 +18,12 @@ import kotlin.math.roundToInt
  */
 internal const val FORK_RAIL_INK_CENTER = true
 
+/**
+ * 左栏选中的读音：不画缩小的强调色底框，只把字换成动作回车色（没有时强调色），和工具栏简繁开着时同一种处理（用户 12-21）。
+ * 九键左栏和展开候选页的拼音栏都走 [T9CandidateItem]。
+ */
+internal const val FORK_RAIL_SELECTED_TINT = true
+
 @Composable
 internal fun Modifier.forkInkCentered(text: String, fontSize: TextUnit): Modifier {
     if (!FORK_RAIL_INK_CENTER || text.codePointCount(0, text.length) != 1 || Character.isLetterOrDigit(text.codePointAt(0))) return this
