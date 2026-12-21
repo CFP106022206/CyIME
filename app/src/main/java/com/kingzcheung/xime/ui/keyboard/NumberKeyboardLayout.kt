@@ -224,8 +224,9 @@ private fun NumberRows(
     Column(Modifier.fillMaxSize()) {
         // Numeric navigation uses the operator-column width, independent of the text row.
         Row(Modifier.fillMaxWidth().weight(3f)) {
+            // fork（ios-look）：左栏和九键左栏一样用功能键色（更深那个），上游用数字键的颜色，进数字页左栏会变浅（用户 12-21）。
             NumberSymbolRail(symbols = symbols, onKeyPress = onKeyPress, onKeyPressDown = onKeyPressDown,
-                backgroundColor = keyBackgroundColor, textColor = keyTextColor, fontSize = symFontSize,
+                backgroundColor = specialKeyBackgroundColor, textColor = keyTextColor, fontSize = symFontSize,
                 shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
                 modifier = Modifier.weight(NineGridFrame.SIDE).fillMaxHeight().testTag("number-operators")
                     .padding(scaledKeyVisualPadding())
