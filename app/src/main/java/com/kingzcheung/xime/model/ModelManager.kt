@@ -376,6 +376,9 @@ object ModelManager {
             }
             if (success) {
                 if (model.category == ModelCategory.ASR) com.kingzcheung.xime.speech.OptimizedEncoder.forget(context, model.id)
+                if (model.id == BuiltinModelCatalog.HANDWRITING_RARE || model.id == "ochwpro") {
+                    com.kingzcheung.xime.handwriting.CyInkZhRecognizer.invalidateRareTemplates()
+                }
                 MarketVersionStore.removeModelVersion(context, model.id)
                 DefaultModelInstaller.markHandled(context, model.id)
                 notifyInstalledModelsChanged()

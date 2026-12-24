@@ -130,6 +130,11 @@ object CyInkZhRecognizer {
     }
 
     @Synchronized
+    fun invalidateRareTemplates() {
+        rareTemplates = null
+    }
+
+    @Synchronized
     fun release() {
         runCatching { session2d?.close() }
         runCatching { sessionBoundary?.close() }
