@@ -50,6 +50,11 @@ class FeedbackManager(private val context: Context) {
     }
     private val soundIds = mutableMapOf<String, Int>()
 
+    // fork（ios-look）：小米系统的键盘振动（ForkMiuiHaptic.kt）。用到才建；不是小米系统时是 null。
+    private var forkMiuiHapticOn = true
+    private val forkMiuiHapticLazy = lazy { ForkMiuiHaptic.create(context.applicationContext) }
+    private val forkMiuiHaptic: ForkMiuiHaptic? by forkMiuiHapticLazy
+
     private val vibrator: Vibrator by lazy {
         if (AndroidPlatform.vibratorManager) {
             val vibratorManager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
@@ -279,6 +284,7 @@ class FeedbackManager(private val context: Context) {
             handler.looper.quitSafely()
         }
         feedbackScope.cancel()
+        if (forkMiuiHapticLazy.isInitialized()) forkMiuiHaptic?.release()
     }
 
     private fun initSoundPool() {
@@ -319,6 +325,7 @@ class FeedbackManager(private val context: Context) {
         longPressAmplitude = SettingsPreferences.getVibrationLongPressAmplitude(context)
         readCursorStepSettings()
         readDeleteRepeatSpeed()
+        forkMiuiHapticOn = SettingsPreferences.getPrefsPublic(context).getBoolean(ForkMiuiHaptic.KEY, true)
     }
 
     private fun readDeleteRepeatSpeed() {
@@ -357,6 +364,7 @@ class FeedbackManager(private val context: Context) {
                 KEY_CURSOR_STEP_HAPTIC, KEY_CURSOR_STEP_SOUND -> readCursorStepSettings()
                 com.kingzcheung.xime.keyboard.DeleteRepeatSpeed.KEY -> readDeleteRepeatSpeed()
                 "haptic_on_keyup" -> hapticOnKeyUp = SettingsPreferences.isHapticOnKeyUp(context)
+                ForkMiuiHaptic.KEY -> forkMiuiHapticOn = SettingsPreferences.getPrefsPublic(context).getBoolean(ForkMiuiHaptic.KEY, true)
                 "vibration_press_duration" -> pressDuration = SettingsPreferences.getVibrationPressDuration(context).toLong()
                 "vibration_long_press_duration" -> longPressDuration = SettingsPreferences.getVibrationLongPressDuration(context).toLong()
                 "vibration_press_amplitude" -> pressAmplitude = SettingsPreferences.getVibrationPressAmplitude(context)
@@ -441,6 +449,9 @@ class FeedbackManager(private val context: Context) {
         }
 
         val light = keyUp || hfc == HapticFeedbackConstants.TEXT_HANDLE_MOVE
+        // fork（ios-look）：小米系统上按下、长按改播系统的键盘振动（MIUI_KEYBOARD / MIUI_MESH_HEAVY），像超级小爱输入法；
+        // 抬起、移光标这些轻的照旧。「启用」里调过强度（时长或振幅不是 0）时照用户调的。播不了就往下照原来的走。
+        if (forkMiuiHapticOn && !light && duration == 0L && amplitude == 0 && forkMiuiHaptic?.play(longPress) == true) return
         // 部分机型（如红魔 / 努比亚、部分澎湃 / ColorOS 机型，#1151）对系统 KEYBOARD_RELEASE 返回 true 却不触发马达，
         // 导致「按键抬起振动」开启无效；抬起反馈改由下方原语 TICK / 预设 TICK / 短脉冲直接驱动，无马达时再兜底系统触感。
         if (!keyUp && prefersSystemHaptic(bypassSystemKeyHaptic, custom, duration, amplitude, primitivesSupported, systemEnabled)) {

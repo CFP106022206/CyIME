@@ -205,6 +205,8 @@ fun KeyEffectSettingsContent(
                                 onCheckedChange = { viewModel.setHapticOnKeyUp(it) }
                             )
                         }
+                        // fork（ios-look）：小米系统的键盘振动（ForkMiuiHapticSetting.kt），不是小米系统时不出现。
+                        ForkMiuiHapticToggle()
                     }
 
                     if (uiState.hapticMode == "enabled") {

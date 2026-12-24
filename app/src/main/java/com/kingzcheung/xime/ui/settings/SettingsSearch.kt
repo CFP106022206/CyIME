@@ -434,6 +434,8 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         SettingsSearchEntry("录屏时包含按键音", effect, SettingsRoutes.KeyEffect, "录屏 录制 屏幕录制 按键音 媒体音量 声音", section = "按键音效"),
         SettingsSearchEntry("触觉反馈模式", effect, SettingsRoutes.KeyEffect, "振动 震动 触感 触觉 跟随系统 关闭振动 马达"),
         SettingsSearchEntry("按键抬起振动", effect, SettingsRoutes.KeyEffect, "抬起 松手 振动 震动", section = "振动反馈"),
+        // fork（ios-look）：只在小米系统上出现（ForkMiuiHapticSetting.kt）。
+        SettingsSearchEntry("小米键盘振动", effect, SettingsRoutes.KeyEffect, "小米 澎湃 HyperOS 振动 震动 干脆 尾震 马达", section = "振动反馈"),
         // 12-07：时长、振幅四条滑条合成两条强度滑条，旧名字照样搜得到。
         SettingsSearchEntry("点按振动", effect, SettingsRoutes.KeyEffect,
             "振动 震动 强度 力度 马达 按键振动时长 按键振动振幅 时长 振幅", section = "振动反馈"),
