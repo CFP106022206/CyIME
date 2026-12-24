@@ -1414,6 +1414,25 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             override suspend fun performInsertTextGesture(point: ScreenPoint, text: String): Boolean =
                 performStylusInsertText(point, text)
             override fun commit(text: String) { currentInputConnection?.commitText(text, 1) }
+            override fun replaceJustCommitted(expectedText: String, replacement: String): Boolean {
+                if (expectedText.isEmpty() || expectedText == replacement) return false
+                val ic = currentInputConnection ?: return false
+                val before = runCatching { ic.getTextBeforeCursor(expectedText.length, 0)?.toString() }.getOrNull()
+                if (before != expectedText) {
+                    FileLogger.w(TAG, "stylus correction skipped: text before cursor changed")
+                    return false
+                }
+                return runCatching {
+                    ic.beginBatchEdit()
+                    try {
+                        ic.deleteSurroundingText(expectedText.length, 0)
+                        ic.commitText(replacement, 1)
+                    } finally {
+                        ic.endBatchEdit()
+                    }
+                    true
+                }.getOrDefault(false)
+            }
             @RequiresApi(33) override fun finish() { finishStylusHandwriting() }
             @RequiresApi(33) override fun finishConnectionless(text: CharSequence) {
                 if (com.kingzcheung.xime.platform.AndroidPlatform.connectionlessStylusHandwriting) {
@@ -1448,8 +1467,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         super.onUpdateEditorToolType(toolType)
         if (directBootLocked) return
         when (toolType) {
-            android.view.MotionEvent.TOOL_TYPE_STYLUS, android.view.MotionEvent.TOOL_TYPE_ERASER ->
+            android.view.MotionEvent.TOOL_TYPE_STYLUS, android.view.MotionEvent.TOOL_TYPE_ERASER -> {
+                com.kingzcheung.xime.ui.keyboard.StylusSeen.seen = true
                 penAutoHandwriting.onEditorToolType(stylus = true)
+            }
             android.view.MotionEvent.TOOL_TYPE_FINGER -> penAutoHandwriting.onEditorToolType(stylus = false)
         }
     }
@@ -1458,12 +1479,16 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     override fun onPrepareStylusHandwriting() {
         super.onPrepareStylusHandwriting()
         if (directBootLocked) return
+        com.kingzcheung.xime.ui.keyboard.StylusSeen.seen = true
+        mainHandler.removeCallbacks(releaseHandwritingWhileHidden)
         stylusFieldInk?.prepare()
     }
 
     @RequiresApi(33)
     override fun onStartStylusHandwriting(): Boolean {
         if (directBootLocked) return false
+        com.kingzcheung.xime.ui.keyboard.StylusSeen.seen = true
+        mainHandler.removeCallbacks(releaseHandwritingWhileHidden)
         val started = stylusFieldInk?.start() == true
         FileLogger.w(TAG, "stylus field handwriting start=$started")
         return started
@@ -1475,6 +1500,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         cursorAnchorInfo: CursorAnchorInfo?,
     ): Boolean {
         if (directBootLocked) return false
+        com.kingzcheung.xime.ui.keyboard.StylusSeen.seen = true
+        mainHandler.removeCallbacks(releaseHandwritingWhileHidden)
         val started = stylusFieldInk?.startConnectionless(inputType, cursorAnchorInfo) == true
         FileLogger.w(TAG, "stylus connectionless handwriting start=$started")
         return started
@@ -1485,6 +1512,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         super.onFinishStylusHandwriting()
         if (directBootLocked) return
         stylusFieldInk?.finished()
+        if (!imeWindowShown) {
+            mainHandler.removeCallbacks(releaseHandwritingWhileHidden)
+            mainHandler.postDelayed(releaseHandwritingWhileHidden, HANDWRITING_RELEASE_DELAY_MS)
+        }
     }
 
     private fun requestStylusEditorLayout() {
@@ -2009,7 +2040,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // 折叠屏：折痕位置和半折姿态（分体两半居中在折痕两边、半折时键盘铺满下半屏）。
         KeyboardFoldWatcher.start(this, serviceScope)
         // 三星笔槽插拔（12-13）：拔笔进手写、插回回原来的键盘；没有笔槽的设备收不到，什么都不做。
-        stopPenSlot = SamsungPenSlot.listen(this) { out, initial -> penAutoHandwriting.onPenSlot(out, initial) }
+        stopPenSlot = SamsungPenSlot.listen(this) { out, initial ->
+            if (out) com.kingzcheung.xime.ui.keyboard.StylusSeen.seen = true
+            penAutoHandwriting.onPenSlot(out, initial)
+        }
         // 记录与打字速度有关的本机状态（用户词库体积、可选模型、内存余量），只记数量不记内容。
         serviceScope.launch(Dispatchers.IO) {
             delay(5_000)

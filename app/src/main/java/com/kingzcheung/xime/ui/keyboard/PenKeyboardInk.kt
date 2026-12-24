@@ -36,7 +36,18 @@ internal const val PEN_CLAIM_DP = 5.5f
  * 打字不多花一点时间；S Pen 靠近屏幕先有悬停事件，第一次落笔前就已经挂上。
  */
 internal object StylusSeen {
-    var seen by mutableStateOf(false)
+    private val hardwareDetected: Boolean = runCatching {
+        android.view.InputDevice.getDeviceIds().any { id ->
+            val dev = android.view.InputDevice.getDevice(id) ?: return@any false
+            (dev.sources and android.view.InputDevice.SOURCE_STYLUS) == android.view.InputDevice.SOURCE_STYLUS
+        }
+    }.getOrDefault(false)
+
+    /**
+     * 设备具备手写笔输入源或本次会话已见过笔事件即为 true，避免首次无悬停直接落笔时因等待重组而丢失第一笔；
+     * 无手写笔硬件的普通手机保持 false，不增加手指打字开销。
+     */
+    var seen by mutableStateOf(hardwareDetected)
 }
 
 /** 笔在键盘上写字开着：滑行（字母滑行、九键滑行）不接笔，只接手指。 */
