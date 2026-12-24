@@ -1329,7 +1329,15 @@ fun KeyboardView(
                     })
                     ToolbarButton.OCR -> ({
                         com.kingzcheung.xime.ocr.OcrGallerySelection.uri.value = null
-                        viewModel.toggleOverlay(OverlayRoute.Ocr)
+                        val resumedDraft = com.kingzcheung.xime.ocr.OcrTemporaryDraft.peekCurrent(
+                            incognito = com.kingzcheung.xime.settings.IncognitoState.active,
+                        )
+                        if (resumedDraft != null && !state.showQuickSendForm &&
+                            (page as? KeyboardPage.Overlay)?.route != OverlayRoute.Ocr) {
+                            callbacks.onReviewOcrText?.invoke(resumedDraft)
+                        } else {
+                            viewModel.toggleOverlay(OverlayRoute.Ocr)
+                        }
                     })
                     ToolbarButton.SCHEMA -> ({ viewModel.toggleOverlay(OverlayRoute.SchemaList) })
                     ToolbarButton.SYMBOL -> ({ viewModel.toggleOverlay(OverlayRoute.Symbol) })
@@ -1628,16 +1636,33 @@ fun KeyboardView(
 
             if (state.showQuickSendForm && state.ocrDraft) {
                 val ocrContext = LocalContext.current
+                val canInsertToHost = callbacks.onCommitText != null
                 com.kingzcheung.xime.ocr.OcrReviewEditor(
                     text = state.quickSendEditingItemText, textColor = keyTextColor, background = keyBgColor, accent = accentColor,
                     onFocus = { callbacks.onQuickSendFormFocusChange?.invoke(it) },
                     onSave = { text ->
                         val result = com.kingzcheung.xime.ocr.saveOcrDraft(ocrContext, text)
-                        if (result == ClipboardDraftSaveResult.ACCEPTED) callbacks.onHideQuickSendForm?.invoke()
-                        else QuickSendFormEditTextHolder.editText?.error = result.errorMessage
+                        if (result == ClipboardDraftSaveResult.ACCEPTED) {
+                            com.kingzcheung.xime.ocr.OcrTemporaryDraft.clear()
+                            callbacks.onHideQuickSendForm?.invoke()
+                        } else QuickSendFormEditTextHolder.editText?.error = result.errorMessage
                     },
-                    onCancel = { callbacks.onHideQuickSendForm?.invoke(); viewModel.closeOverlay() },
-                    onRetake = { callbacks.onHideQuickSendForm?.invoke(); viewModel.showOverlay(OverlayRoute.Ocr) },
+                    onInsert = if (canInsertToHost) { edited ->
+                        com.kingzcheung.xime.ocr.OcrTemporaryDraft.clear()
+                        callbacks.onHideQuickSendForm?.invoke()
+                        viewModel.closeOverlay()
+                        callbacks.onCommitText?.invoke(edited)
+                    } else null,
+                    onCancel = {
+                        com.kingzcheung.xime.ocr.OcrTemporaryDraft.clear()
+                        callbacks.onHideQuickSendForm?.invoke()
+                        viewModel.closeOverlay()
+                    },
+                    onRetake = {
+                        com.kingzcheung.xime.ocr.OcrTemporaryDraft.clear()
+                        callbacks.onHideQuickSendForm?.invoke()
+                        viewModel.showOverlay(OverlayRoute.Ocr)
+                    },
                 )
             } else if (state.showQuickSendForm && state.kaomojiDraft) {
                 val kaomojiContext = LocalContext.current
@@ -2027,7 +2052,7 @@ fun KeyboardView(
                 hardwareCandidateHighlight, glossRevision, japaneseDictRevision, japaneseKanjiRevision,
                 auxCommentRevision, auxCommentActive, glossChinese, glossJapanese, glossSwap, preeditApostropheSeparator,
                 liveGlide, englishGlide, sentenceEdit, sentenceCode, sentenceWord, sentenceWords, sentenceConfirmed,
-                strokeActive, strokeCode, barStrokeIndices, visibleAssociations, sentenceWordIndices, cs.auxCodeLabel, cs.isDeletionRecovery,
+                strokeActive, strokeCode, barStrokeIndices, visibleAssociations, sentenceWordIndices, cs.auxCodeLabel, cs.auxCodeLeading, cs.isDeletionRecovery,
             ) {
                 if (sentenceEdit != null) {
                     val owner = sentenceEdit!!
@@ -2120,6 +2145,7 @@ fun KeyboardView(
                         hardwareHighlightIndex = hardwareCandidateHighlight,
                         associationHighlightIndex = cs.focusedT9AssociationIndex,
                         deletionRecovery = cs.isDeletionRecovery,
+                        auxCodeLeading = cs.auxCodeLeading,
                     )
                 }
             }
@@ -2664,6 +2690,24 @@ fun KeyboardView(
                 // 栏里的联想序号：英文打字时第一个是已打的原词（[associationWordAt] 同一规矩），展开页接着往下排。
                 val barAssociationWords = if (cs.showsTypedEnglishWord)
                     listOf(cs.pendingEnglishText) + visibleAssociations else visibleAssociations
+                val auxPrefs = remember(keyboardContext) {
+                    com.kingzcheung.xime.settings.SettingsPreferences.getPrefsPublic(keyboardContext)
+                }
+                var strokeFilterFromFirst by remember(auxPrefs, state.inputProfile) {
+                    mutableStateOf(
+                        com.kingzcheung.xime.service.AuxCodeController.isFromFirst(auxPrefs, state.inputProfile),
+                    )
+                }
+                DisposableEffect(auxPrefs, state.inputProfile) {
+                    val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { p, k ->
+                        if (k == com.kingzcheung.xime.service.AuxCodeController.FROM_FIRST_KEY) {
+                            strokeFilterFromFirst =
+                                com.kingzcheung.xime.service.AuxCodeController.isFromFirst(p, state.inputProfile)
+                        }
+                    }
+                    auxPrefs.registerOnSharedPreferenceChangeListener(listener)
+                    onDispose { auxPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
+                }
                 CandidatePage(
                     state = CandidatePageState(
                         candidates = sentenceEdit?.let {
@@ -2677,6 +2721,14 @@ fun KeyboardView(
                         // 笔画筛选仅在开启了「笔画与声调辅助」或「笔画辅助」时显示，关闭后不干扰双拼直接辅助或普通展开选词。
                         onStroke = if (expandedStrokeFilterAllowed) ::addCandidateStroke else null,
                         strokeCode = strokeCode,
+                        auxCodeActive = cs.auxCodeLabel.isNotEmpty(),
+                        strokeFilterFromFirst = strokeFilterFromFirst,
+                        onToggleStrokeFilterMode = if (expandedStrokeFilterAllowed && cs.isComposing && sentenceEdit == null) {
+                            {
+                                onHapticFeedback?.invoke()
+                                callbacks.onKeyPress(com.kingzcheung.xime.service.AuxCodeController.TOGGLE_MODE_KEY, false)
+                            }
+                        } else null,
                         onClearStrokes = ::clearCandidateStroke,
                         backgroundColor = keyboardBgColor,
                         textColor = candidateTextColor,

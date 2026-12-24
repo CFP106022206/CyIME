@@ -26,7 +26,7 @@ internal fun CandidateState.updatedTapIndex(
         return index.takeIf { stillOffers(current, index, if (global) target else null) &&
             current.engineRow(index, global) != null }
     }
-    if (refinedRevision != current.engineRevision || inputText != current.inputText) return null
+    if (refinedRevision != current.engineRevision || !sameKeysAs(current)) return null
     val indices = if (global) current.expandedCandidates.indices else current.candidates.indices
     return indices.uniqueRow(target) { current.engineRow(it, global) }
 }
@@ -51,7 +51,54 @@ internal inline fun CandidateState.refinedTapGlobalIndex(
 ): Int? {
     val target = engineRow(index, global) ?: return null
     val oldIndex = if (global) index else candidateActions.getOrNull(index)?.engineIndex ?: index
-    val offset = (oldIndex - 8).coerceAtLeast(0)
-    val rows = read(offset, 16) ?: return null
+    val offset = (oldIndex - 12).coerceAtLeast(0)
+    val rows = read(offset, 32) ?: return null
     return rows.indices.uniqueRow(target) { rows[it] }?.plus(offset)
+}
+
+/**
+ * A02: 手指按下候选槽位（ACTION_DOWN）瞬间锁定当时渲染的 [CandidateState] 快照。
+ * 若 ACTION_DOWN 与 ACTION_UP 之间异步停顿重排把 0 号「书后面」换成了「树后面」，抬手触发选词时
+ * 仍取按下瞬间快照交由 [updatedTapIndex] 精准重定位到「书后面」，原词消失时取消而非误上屏「树后面」。
+ */
+internal object CandidatePressSnapshot {
+    private const val MAX_HOLD_MS = 1_500L
+    @Volatile private var capturedIndex: Int = -1
+    @Volatile private var capturedGlobal: Boolean = false
+    @Volatile private var capturedState: CandidateState? = null
+    @Volatile private var capturedAtMs: Long = 0L
+
+    fun capture(
+        index: Int,
+        global: Boolean,
+        state: CandidateState,
+        nowMs: Long = android.os.SystemClock.uptimeMillis(),
+    ) {
+        capturedIndex = index
+        capturedGlobal = global
+        capturedState = state
+        capturedAtMs = nowMs
+    }
+
+    fun consume(
+        index: Int,
+        global: Boolean,
+        fallback: CandidateState,
+        nowMs: Long = android.os.SystemClock.uptimeMillis(),
+    ): CandidateState {
+        val state = capturedState
+        val match = state != null &&
+            capturedIndex == index &&
+            capturedGlobal == global &&
+            nowMs >= capturedAtMs &&
+            nowMs - capturedAtMs <= MAX_HOLD_MS
+        clear()
+        return if (match && state != null) state else fallback
+    }
+
+    fun clear() {
+        capturedIndex = -1
+        capturedState = null
+        capturedAtMs = 0L
+    }
 }

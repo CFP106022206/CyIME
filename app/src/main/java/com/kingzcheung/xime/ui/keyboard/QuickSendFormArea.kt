@@ -49,6 +49,8 @@ fun QuickSendFormArea(
     onRetake: (() -> Unit)? = null,
     hintText: String = "输入剪贴板内容",
     saveText: String = "保存",
+    onInsert: ((String) -> Unit)? = null,
+    insertText: String = "插入",
     singleLineEditor: Boolean = false,
     emptyErrorText: String? = ClipboardDraftSaveResult.EMPTY_TEXT.errorMessage,
 ) {
@@ -93,6 +95,16 @@ fun QuickSendFormArea(
             editor?.error = emptyErrorText
             editor?.requestFocus()
         } else onClose(text, code)
+    }
+    val insert: (() -> Unit)? = onInsert?.let { handler ->
+        {
+            val editor = QuickSendFormEditTextHolder.editText
+            val text = editor?.text?.toString().orEmpty()
+            if (text.isBlank()) {
+                editor?.error = emptyErrorText
+                editor?.requestFocus()
+            } else handler(text)
+        }
     }
     BoxWithConstraints(modifier.fillMaxWidth().height(0.dp).testTag("clipboard-editor-anchor")) {
         val width = (maxWidth - 16.dp).coerceAtLeast(1.dp).coerceAtMost(640.dp)
@@ -228,7 +240,14 @@ fun QuickSendFormArea(
                             Spacer(Modifier.weight(1f))
                         }
                         TextButton(onClick = onCancel) { Text("取消", color = popupText) }
-                        TextButton(onClick = save) { Text(saveText, color = accentColor) }
+                        if (insert != null) {
+                            TextButton(onClick = insert, modifier = Modifier.testTag("ocr-insert-button")) {
+                                Text(insertText, color = accentColor)
+                            }
+                        }
+                        TextButton(onClick = save, modifier = Modifier.testTag("quicksend-save-button")) {
+                            Text(saveText, color = accentColor)
+                        }
                     }
                 }
             }

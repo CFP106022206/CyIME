@@ -4044,10 +4044,16 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                     .then(if (state.isFloatingMode) Modifier else Modifier.offset(y = (-activeBottomDp).dp))
                             }
                         ) {
+                        val captureCandidatePress = remember(this@XimeInputMethodService) {
+                            { index: Int, global: Boolean ->
+                                CandidatePressSnapshot.capture(index, global, candidateState.value)
+                            }
+                        }
                         CompositionLocalProvider(
                             com.kingzcheung.xime.clipboard.LocalClipboardKeyboardNavigation provides clipboardKeyboard,
                             LocalStretchFactor provides state.stretchFactor,
                             LocalClipboardPanelExpansion provides clipboardExpansion,
+                            com.kingzcheung.xime.ui.keyboard.LocalCandidatePressCapture provides captureCandidatePress,
                         ) {
                             // 注意：kbState 只承载键盘按键/布局状态，不承载候选数据。
                             // 候选数据单独通过 candidateState 传给 KeyboardView。
@@ -5846,6 +5852,13 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         }
         // Search belongs to the field it was opened in; another field starts without it.
         if (!sameField) closeClipboardSearch(openBoard = false)
+        // B08: 切换应用、输入框、密码框或无痕模式下立即清空 OCR 内存草稿，不跨安全边界泄露。
+        com.kingzcheung.xime.ocr.OcrTemporaryDraft.onEditorBoundary(
+            packageName = attribute?.packageName,
+            fieldId = attribute?.fieldId ?: 0,
+            secret = EditorInfoClassifier.isSecretEditor(attribute),
+            incognito = com.kingzcheung.xime.settings.IncognitoState.active || SettingsPreferences.isIncognito(this),
+        )
         // 换了输入框：上一处刚上屏的词不再跟着退格减学习。
         if (!sameField) rimeEngine.rejectedCommit.clear()
         // 「输入纠错记录」：换了输入框，正在等的那条结算；开关在设置页拨过的话这里跟上。
@@ -6962,6 +6975,19 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             }
         }
         recentClipboardItemsState.value = emptyList()
+        // B08: 键盘短暂收起时若正在编辑拍照识字结果，在同一安全宿主会话内暂存至内存（不落盘、不进剪贴板、不同步）。
+        if (uiState.value.showQuickSendForm && uiState.value.ocrDraft) {
+            val liveText = QuickSendFormEditTextHolder.editText?.text?.toString()
+                ?: uiState.value.quickSendEditingItemText
+            val info = currentInputEditorInfo
+            com.kingzcheung.xime.ocr.OcrTemporaryDraft.stash(
+                text = liveText,
+                packageName = info?.packageName,
+                fieldId = info?.fieldId ?: 0,
+                secret = isSecretEditor(),
+                incognito = com.kingzcheung.xime.settings.IncognitoState.active || SettingsPreferences.isIncognito(this),
+            )
+        }
         // 键盘隐藏时重置快捷发送表单临时态：表单开启状态下直接隐藏键盘（未走 onClose）
         // 会把 showQuickSendForm 残留到下次弹窗，候选栏上方渲染出残留表单背景造成遮挡；
         // 回车键文案也需一并还原（打开表单时被改为"换行"）。

@@ -1473,7 +1473,7 @@ fun KeyboardLayout(
                             longPressCenterItems = longPressCenter,
                             longPressFixedOrder = longPressFixed,
                             longPressMenuFirst = longPress != null,
-                            longPressTimeoutMillis = bottomPrefs.symbolLongPressMs,
+                            longPressTimeoutMillis = bottomPrefs.symbolLongPressMs.coerceAtLeast(MIN_SCALED_LONG_PRESS_MS),
                             shadowEnabled = shadowEnabled,
                             shadowElevation = shadowElevation,
                             shadowShapeRadius = shadowShapeRadius,

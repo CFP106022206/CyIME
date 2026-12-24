@@ -46,3 +46,13 @@ com.kingzcheung.xime.verification.RimePackageLifecycleStatefulTest
 com.kingzcheung.xime.verification.RimeSchemaSwitchAndCornerContractTest
 com.kingzcheung.xime.verification.GestureMutualExclusionStatefulTest
 com.kingzcheung.xime.verification.KnownCounterexamplesWatchTest
+
+# 1.16.14 QA：真实输入正确性（A01/A02/A04/A05）、数据安全（A06/A07/A08）、逐字笔画筛选与全方案矩阵门禁
+com.kingzcheung.xime.service.P0InputCorrectnessRegressionTest
+com.kingzcheung.xime.ui.render.CandidateTapAsyncSwapTest
+com.kingzcheung.xime.clipboard.sync.ClipboardSyncImageFaultInjectionTest
+com.kingzcheung.xime.settings.RimeFileEditorStorageTest
+com.kingzcheung.xime.handwriting.HandwritingRarePackTest
+com.kingzcheung.xime.settings.SchemaFeatureAuditMatrixTest
+com.kingzcheung.xime.rime.AuxCodeSessionTest
+com.kingzcheung.xime.service.DeletionTargetTest

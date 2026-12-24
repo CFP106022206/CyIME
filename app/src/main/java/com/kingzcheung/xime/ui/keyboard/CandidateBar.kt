@@ -89,6 +89,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.lifecycle.repeatOnLifecycle
@@ -1617,15 +1618,87 @@ internal fun preeditStripRowDp(prefs: KeyboardInputPreferences, available: Boole
 /** 键盘留给「整行」拼音的高度（真实 dp）；只有键盘本身的主候选栏读到非 0，别处的候选栏照旧。 */
 internal val LocalPreeditStripRow = androidx.compose.runtime.staticCompositionLocalOf { 0.dp }
 
-/** 小签、整行里显示的拼音：首选是纠错来的就显示纠正后的读音（改动的字母标红），否则是拼音（拖选的那段标出来）。第二个值：是不是纠错。 */
+/** A02: 候选按下（ACTION_DOWN）时通知宿主锁定当刻候选快照，防按下至抬起期间异步重排换词误选。 */
+internal val LocalCandidatePressCapture =
+    androidx.compose.runtime.staticCompositionLocalOf<((index: Int, global: Boolean) -> Unit)?> { null }
+
+/**
+ * 逐字筛选激活时的预编辑区层次着色（无锁形图标）：
+ * - 已确定的汉字前缀置灰（降低对比度表示已固定）；
+ * - 当前正在筛选的首个未确定音节用主题强调色加粗标出；
+ * - 其余未确定音节保持正常正文色；
+ * - 尾部 `辅 ...` 条件标签用主题强调色轻标。
+ */
+internal fun styleLeadingAuxPreedit(
+    preeditText: String,
+    textColor: Color,
+    accentColor: Color,
+): AnnotatedString {
+    if (preeditText.isEmpty()) return AnnotatedString("")
+    val auxIdx = when {
+        preeditText.startsWith("辅 ") -> 0
+        else -> preeditText.lastIndexOf(" 辅 ").let { if (it >= 0) it + 1 else -1 }
+    }
+    val body = if (auxIdx >= 0) preeditText.substring(0, auxIdx) else preeditText
+    val auxSuffix = if (auxIdx >= 0) preeditText.substring(auxIdx) else ""
+    var confirmedEnd = 0
+    while (confirmedEnd < body.length) {
+        val cp = body.codePointAt(confirmedEnd)
+        val isAsciiCode = cp in 'a'.code..'z'.code || cp in 'A'.code..'Z'.code || cp in '0'.code..'9'.code
+        if (isAsciiCode || cp == ' '.code || cp == '\''.code) break
+        confirmedEnd += Character.charCount(cp)
+    }
+    var firstStart = confirmedEnd
+    while (firstStart < body.length && (body[firstStart] == ' ' || body[firstStart] == '\'' || body[firstStart] == '\u200B')) {
+        firstStart++
+    }
+    var firstEnd = firstStart
+    while (firstEnd < body.length && body[firstEnd] != ' ' && body[firstEnd] != '\'') {
+        firstEnd++
+    }
+    return androidx.compose.ui.text.buildAnnotatedString {
+        if (confirmedEnd > 0) {
+            withStyle(androidx.compose.ui.text.SpanStyle(color = textColor.copy(alpha = 0.55f))) {
+                append(body.substring(0, confirmedEnd))
+            }
+        }
+        if (firstStart > confirmedEnd) {
+            append(body.substring(confirmedEnd, firstStart))
+        }
+        if (firstEnd > firstStart) {
+            withStyle(androidx.compose.ui.text.SpanStyle(color = accentColor, fontWeight = FontWeight.Medium)) {
+                append(body.substring(firstStart, firstEnd))
+            }
+        }
+        if (firstEnd < body.length) {
+            append(body.substring(firstEnd))
+        }
+        if (auxSuffix.isNotEmpty()) {
+            withStyle(androidx.compose.ui.text.SpanStyle(color = accentColor)) {
+                append(auxSuffix)
+            }
+        }
+    }
+}
+
+/** 小签、整行里显示的拼音：首选是纠错来的就显示纠正后的读音（改动的字母标红），否则是拼音（拖选或逐字筛选的那段标出来）。第二个值：是不是纠错。 */
 @Composable
 private fun preeditLineLabel(state: CandidateBarState, preeditText: String, textColor: Color,
     accentColor: Color, apostropheSeparator: Boolean = false): Pair<androidx.compose.ui.text.AnnotatedString, Boolean> {
-    val highlighted = (state as? CandidateBarState.ChineseCandidates)?.let { it.candidates.getOrNull(it.highlightIndex) }
+    val chinese = state as? CandidateBarState.ChineseCandidates
+    val highlighted = chinese?.let { it.candidates.getOrNull(it.highlightIndex) }
     val corrected = highlighted?.let { LocalPreeditLineCorrections.current[it] }.orEmpty()
-    return if (corrected.isNotEmpty()) correctionAnnotatedString(corrected, textColor, LocalCorrectionFullScheme.current,
-        separator = if (apostropheSeparator) '\'' else ' ') to true
-        else sentenceSelectionText(preeditText, LocalSentenceSelection.current.value, accentColor) to false
+    if (corrected.isNotEmpty()) {
+        return correctionAnnotatedString(corrected, textColor, LocalCorrectionFullScheme.current,
+            separator = if (apostropheSeparator) '\'' else ' ') to true
+    }
+    val selection = LocalSentenceSelection.current.value
+    val base = if (selection == null && chinese?.auxCodeLeading == true) {
+        styleLeadingAuxPreedit(preeditText, textColor, accentColor)
+    } else {
+        AnnotatedString(preeditText)
+    }
+    return sentenceSelectionText(preeditText, selection, accentColor, base = base) to false
 }
 
 /**
@@ -1733,6 +1806,10 @@ fun CandidateItem(
     val dropBounds = remember(dragSpace) { CandidateHitBounds(dragSpace::bounds) }
     val currentClick by rememberUpdatedState(onClick)
     val currentLongClick by rememberUpdatedState(onLongClick)
+    val pressCapture by rememberUpdatedState(LocalCandidatePressCapture.current)
+    val currentIndex by rememberUpdatedState(index)
+    // A02: 按下瞬间锁定当前候选快照回调，防止 ACTION_DOWN→ACTION_UP 期间异步重排换词导致误提交新候选。
+    var pressedClick by remember { mutableStateOf<(() -> Unit)?>(null) }
     DisposableEffect(dropBounds, interactive) {
         if (interactive) CandidateDropTargets.shared.register(dropBounds, dropBounds::read) { currentClick() }
         onDispose {
@@ -1788,9 +1865,24 @@ fun CandidateItem(
             .then(if (interactive && onLongClick != null) Modifier.secondaryClick { currentLongClick?.invoke() } else Modifier)
             // 首候选可拖选改词时，整格 Row 共用 sentenceCandidateGesture，点边距/注释也不吞长按。
             .then(rowSentenceGesture)
+            .then(if (interactive) Modifier.pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        if (event.changes.any { it.pressed && !it.previousPressed }) {
+                            pressCapture?.invoke(currentIndex, false)
+                            pressedClick = currentClick
+                        }
+                    }
+                }
+            } else Modifier)
             .then(if (interactive) Modifier.combinedClickable(
-                onClick = onClick,
-                onLongClick = if (drag == null) onLongClick else null
+                onClick = {
+                    val tap = pressedClick ?: currentClick
+                    pressedClick = null
+                    tap()
+                },
+                onLongClick = if (drag == null) onLongClick?.let { { pressedClick = null; currentLongClick?.invoke() } } else null
             ) else Modifier)
             .padding(horizontal = horizontalPadding, vertical = CANDIDATE_ITEM_VERTICAL_PADDING),
         verticalAlignment = Alignment.CenterVertically
