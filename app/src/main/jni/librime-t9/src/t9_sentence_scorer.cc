@@ -765,7 +765,8 @@ struct SecondHolder {
     if (error) return std::string();
     const auto time = std::filesystem::last_write_time(at, error);
     if (error) return std::string();
-    return std::to_string(size) + ":" + std::to_string(time.time_since_epoch().count());
+    const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(time.time_since_epoch()).count();
+    return std::to_string(size) + ":" + std::to_string(static_cast<long long>(ns));
   }
   // Ready to read `wanted`; false meanwhile (the first call starts reading it in the background).
   // 2026-12-25 review: the file taken away (the model removed in the app) takes the model out of memory too (about 60 MB)
