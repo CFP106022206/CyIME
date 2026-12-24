@@ -166,30 +166,38 @@ class OmissionPauseTest {
         assertFalse(wanted(true, true))
     }
 
-    /** 14 键（11-20）停顿纠错查合并键的大写代表字母和 l、m；26 键照旧只查小写。 */
+    /** 14 键（11-20）与分号双拼/精确字母/手动分词符（F2）：停顿整理放行这些合法输入，仍拒绝数字与纯英文大写。 */
     @Test fun mergedKeysInputIsLookedUpOnlyOn14Keys() {
         assertTrue(pauseInputLetters("GAOlAO", merged14 = true))
         assertTrue(pauseInputLetters("BUGAOmA", merged14 = true))
         assertTrue(pauseInputLetters("nihao", merged14 = false))
         assertFalse(pauseInputLetters("GAOlAO", merged14 = false))
-        // 选过拼音后留下的精确字母（小写 a、s 等）纠错索引不认。
-        assertFalse(pauseInputLetters("BUGaO", merged14 = true))
+        // F2: 14 键侧滑/长按精确小写字母仍可触发停顿整句重排（C++ 仅跳过纠错索引）
+        assertTrue(pauseInputLetters("BUGaO", merged14 = true))
+        // F2: 微软/搜狗/紫光双拼带分号 ing 与 26 键手动分词符仍可触发停顿整句重排
+        assertTrue(pauseInputLetters("j;t;", merged14 = false, allowSemicolon = true))
+        assertFalse(pauseInputLetters("j;t;", merged14 = false, allowSemicolon = false))
+        assertTrue(pauseInputLetters("xi'an", merged14 = false))
         assertFalse(pauseInputLetters("GAO1", merged14 = true))
         // 只有合并键的代表字母算：别的大写（26 键里 Shift 打的大写）不算。
         assertFalse(pauseInputLetters("GAOW", merged14 = true))
     }
 
-    /** 14 键双拼（12-25）：补查没做，停一下照样整理；别的没做补查的合并键布局照旧不整理。 */
+    /** F1/F3：所有中文非九键全拼/双拼布局（含 14 键双拼与自建合并键全拼/双拼）均放行停顿整句重排；九键与五笔不走该路径。 */
     @Test fun fourteenKeyDoublePinyinRefinesWithoutLookups() {
         val capital = com.kingzcheung.xime.settings.TapCode.MERGED_CAPITAL
         val lower = com.kingzcheung.xime.settings.TapCode.LOWERCASE_LETTER
+        val digits = com.kingzcheung.xime.settings.TapCode.DIGIT
         val double = com.kingzcheung.xime.settings.InputScheme.DOUBLE_PINYIN
         val pinyin = com.kingzcheung.xime.settings.InputScheme.PINYIN
+        val wubi = com.kingzcheung.xime.settings.InputScheme.WUBI
         assertTrue(pauseRefines(false, double, capital))
         assertTrue(pauseRefines(true, pinyin, capital))
         assertTrue(pauseRefines(true, double, lower))
-        assertFalse(pauseRefines(false, double, lower))
-        assertFalse(pauseRefines(false, pinyin, capital))
+        assertTrue("custom merged double pinyin must also refine on pause (F3)", pauseRefines(false, double, lower))
+        assertTrue("custom merged full pinyin must also refine on pause (F3)", pauseRefines(false, pinyin, capital))
+        assertFalse("nine-key uses its own joint decoder path", pauseRefines(false, pinyin, digits))
+        assertFalse("wubi does not use pinyin pause refine", pauseRefines(false, wubi, lower))
         // 14 键双拼的编码：小鹤 zuo → zo → ZO，ming → mk → mJ（j、k 同一个键）。
         assertTrue(pauseInputLetters("ZOmJ", merged14 = true))
     }

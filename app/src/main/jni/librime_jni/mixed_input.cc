@@ -473,7 +473,15 @@ class MixedTranslator : public Translator {
   explicit MixedTranslator(const Ticket& ticket) : Translator(ticket) {
     if (!engine_) return;
     keys_.Read(engine_->schema()->config());
-    double_pinyin_ = engine_->schema()->schema_id().find("double_pinyin") != std::string::npos;
+    // 识别双拼（含用户自建 custom_shuangpin_*，F4）：优先读 schema/input_scheme 与 t9/rescore_keys_per_syllable，schema_id 仅兜底外部导入。
+    std::string input_scheme;
+    int keys_per_syllable = 0;
+    double_pinyin_ =
+        (engine_->schema()->config()->GetString("schema/input_scheme", &input_scheme) &&
+         input_scheme == "double_pinyin") ||
+        (engine_->schema()->config()->GetInt("t9/rescore_keys_per_syllable", &keys_per_syllable) &&
+         keys_per_syllable == 2) ||
+        engine_->schema()->schema_id().find("double_pinyin") != std::string::npos;
     Context* context = engine_->context();
     if (context->get_option(kOption)) MakePinyin();
     // Made when the option is on, so the default (off) costs nothing; never while a key is composed.
@@ -486,9 +494,14 @@ class MixedTranslator : public Translator {
     });
     // Cancelling a composition and moving the caret changes the reading of the same keys
     // without a commit; updating indirect/direct auxiliary code properties also changes piece readings.
-    const bool full_pinyin = engine_->schema()->config()->IsMap("full_pinyin");
-    left_context_ = context->property_update_notifier().connect([this, full_pinyin](Context*, const std::string& name) {
-      if (full_pinyin && name == "cyime_left_context") {
+    double ctx_weight = 0.0;
+    bool learned_ctx = false;
+    const bool uses_left_context =
+        engine_->schema()->config()->IsMap("full_pinyin") ||
+        (engine_->schema()->config()->GetDouble("t9/context_weight", &ctx_weight) && ctx_weight > 0.0) ||
+        (engine_->schema()->config()->GetBool("t9/learned_context", &learned_ctx) && learned_ctx);
+    left_context_ = context->property_update_notifier().connect([this, uses_left_context](Context*, const std::string& name) {
+      if (uses_left_context && name == "cyime_left_context") {
         MenuFirsts().erase(engine_);
       } else if (name == "cyime_aux" || name == "cyime_aux_auto") {
         pieces_.clear();

@@ -1803,9 +1803,12 @@ class CandidatePolicy : public Filter {
         static const double kSlip = std::log(100.0);
         return Likely(edited->text(), first->text(), kSlip * CorrectedSyllables(edited));
       };
-    // The pause prism is opened only after a pause, never while typing, and never while an explicit cyime_aux filter
-    // constrains the composition (the helper prism does not evaluate cyime_aux conditions).
-    auto* omission = !explicit_aux && idle && OmissionLookup(input.size()) ? Omission() : nullptr;
+    // The pause prism is opened only after a pause, never while typing, never while an explicit cyime_aux filter
+    // constrains the composition, and only when the input uses characters indexed by that pause prism
+    // (skipping ';' / '\'' and 14-key exact lowercase letters here while still allowing PauseSentences() to run, F2).
+    const bool omission_chars_ok = input.find_first_of(";'") == std::string::npos &&
+                                   (!pause_letters_ || input.find_first_not_of("QETUOADGJZCBlm") == std::string::npos);
+    auto* omission = !explicit_aux && idle && omission_chars_ok && OmissionLookup(input.size()) ? Omission() : nullptr;
     auto* letters = pause_letters_ ? dynamic_cast<Memory*>(omission) : nullptr;
     auto* omission_memory = dynamic_cast<Memory*>(omission);
     // ln units. At 2.0, four of 5638 correctly typed 14-key words gave way to a completion (能挖 to 能玩, 会被删 to
@@ -2430,8 +2433,8 @@ bool RefineOmission(rime::Context* context) {
   // (behind the words picked, text_before.h). The look-ups of slips stay with an input nothing was picked from.
   const size_t rest = context ? RestStart(context->composition()) : kNoRest;
   if (rest == kNoRest || context->input().size() < rest + 4 || context->input().size() > 80 ||
-      // Letters: a-z, and the 14-key merged keys (QETUOADGJZCB); a scheme without a pause prism for them finds nothing.
-      (context->input().find_first_not_of("abcdefghijklmnopqrstuvwxyzQETUOADGJZCB") != std::string::npos &&
+      // Letters: a-z, 14-key merged keys (QETUOADGJZCB), ';' (Microsoft/Sogou/Ziguang double pinyin ing), and '\'' (manual separator).
+      (context->input().find_first_not_of("abcdefghijklmnopqrstuvwxyzQETUOADGJZCB;'") != std::string::npos &&
        (context->input().size() < 6 || context->input().size() > 32 ||
         context->input().find_first_not_of("23456789") != std::string::npos)) ||
       context->caret_pos() != context->input().size() ||

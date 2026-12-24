@@ -43,13 +43,27 @@ internal fun pauseLookupWanted(
  * 14 键双拼的补查还没做，可整句重排、两个模型一起拼、单打一个词看前文、他/她/它跟着走也都在这一步里，以前跟着一起不做，
  * 方案 t9 段里的整句重排从来没用上（2026-12-25）。它的方案把补查方案写成空名，引擎只整理、不补查。
  */
+/**
+ * 停一下以后要不要整理（整句重排、第二模型、双模型搜索、单词前文、他/她/它，及已开启布局的停顿纠错补查）：
+ * 所有中文拼音/双拼非九键键盘布局（26 键、14 键、17/18 键、自建单字母与自建合并键全拼/双拼）均放行；
+ * 没做停顿纠错的布局由引擎侧按自身配置只跑整句重排、不查纠错索引（F1/F3）。
+ */
 internal fun pauseRefines(lookups: Boolean, scheme: com.kingzcheung.xime.settings.InputScheme,
                           tap: com.kingzcheung.xime.settings.TapCode): Boolean =
-    lookups || scheme == com.kingzcheung.xime.settings.InputScheme.DOUBLE_PINYIN &&
-        tap == com.kingzcheung.xime.settings.TapCode.MERGED_CAPITAL
+    lookups || ((tap == com.kingzcheung.xime.settings.TapCode.LOWERCASE_LETTER ||
+        tap == com.kingzcheung.xime.settings.TapCode.MERGED_CAPITAL) &&
+        (scheme == com.kingzcheung.xime.settings.InputScheme.PINYIN ||
+            scheme == com.kingzcheung.xime.settings.InputScheme.DOUBLE_PINYIN))
 
-internal fun pauseInputLetters(input: String, merged14: Boolean): Boolean =
-    if (merged14) input.all { it in "QETUOADGJZCBlm" } else input.all { it in 'a'..'z' }
+/**
+ * 停顿整理接受的输入字符：
+ * - 14 键合并键（[merged14] = true）：接受合并键代表大写字母 `QETUOADGJZCB`、单字母 `l`/`m` 以及侧滑/长按产生的精确小写 `a-z`（F2）；
+ * - 其他 26 键/自建合并键：接受小写 `a-z`、手动分词符 `'`，以及分号韵母双拼（微软/搜狗/紫光）中的 `;`（F2）；
+ * - 数字、纯英文大写（如 `N1`/`DNA`）与其他标点不进入中文停顿重排。
+ */
+internal fun pauseInputLetters(input: String, merged14: Boolean, allowSemicolon: Boolean = false): Boolean =
+    if (merged14) input.all { it in "QETUOADGJZCB" || it in 'a'..'z' || it == '\'' }
+    else input.all { it in 'a'..'z' || it == '\'' || (allowSemicolon && it == ';') }
 
 /** 方案里也有、但由设置页开关决定的 Rime 开关：不从 user.yaml 恢复，见 [ImeSessionController.applyCandidateOptions]。 */
 private val SETTING_SWITCHES = setOf("traditionalization", "emoji")
@@ -124,18 +138,18 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         val merged14 = profile.scheme == com.kingzcheung.xime.settings.InputScheme.PINYIN && capital
         // 14 键双拼：不补查，停一下只整理（见 pauseRefines）。
         val merged14Double = doublePinyin && capital
+        val allowSemicolon = doublePinyin &&
+            com.kingzcheung.xime.settings.DoublePinyinSchemes.usesSemicolon(ui.currentSchemaId)
         if (ascii || !service.isChineseMode || !state.isComposing || state.hasPrevPage ||
             profile.language != InputLanguage.CHINESE ||
             !pauseRefines(com.kingzcheung.xime.settings.LayoutFeatures.supports(
                 com.kingzcheung.xime.settings.LayoutFeature.PAUSE_CORRECTION, profile, traits), profile.scheme, traits.tap) ||
             profile.mode != com.kingzcheung.xime.settings.InputMode.KEYBOARD ||
-            state.inputText.length !in 1..80 || !pauseInputLetters(state.inputText, capital)) return
-        // 停顿后只补漏键和打反两种读法（双拼、14 键还有多键）：都关了就不再算一遍（引擎也不查，这里省掉这次调用）。
-        // 14 键全拼停一下后引擎还要拿词组模型拼的整句和首选比一次（方案里的 t9/model_sentences_on_pause），纠错都关了也要算。
-        // 不查漏键、打反时（三个字母以下，或都关了）只按前面的字重挑一次首选。
-        val wordsOnly = state.inputText.length < 4 || !merged14 && !merged14Double && !pauseLookupWanted(doublePinyin || merged14, SettingsPreferences.getPrefsPublic(service).getBoolean("neighbor_correction", true)) {
-                com.kingzcheung.xime.settings.SpellingPatches.typo(service, it)
-            }
+            state.inputText.length !in 1..80 || !pauseInputLetters(state.inputText, capital, allowSemicolon)) return
+        // 3 个键以内只按前文重挑单/双字词（nativeRefineWords）；4 个键及以上统一进 nativeRefineOmission：
+        // 26 键全拼/双拼、14 键与自建合并键均已接入停顿整句重排（t9_rerank + t9_second + model_sentences_on_pause），
+        // 即使关掉纠错开关也必须照常跑整句重排（C++ 按各纠错选项各自决定是否查纠错索引，F1）。
+        val wordsOnly = state.inputText.length < 4
         val waiting = Unrefined(state, ui.inputSessionId, wordsOnly)
         unrefined = waiting
         // 停顿按自己的打字节奏算，打字途中不补算；补算占着引擎时退格和下一键都得等（见 OmissionPause）。
@@ -161,6 +175,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             var elapsedMs = -1L
             var waitedMs = 0L
             val changed = withContext(service.keyProcessingDispatcher) {
+                // A04: 若输入队列此时有在途按键/退格/选词事务（含在 withEditor 挂起者），让位不插队篡改候选。
+                if (service.inputCommands.hasPendingCommands) return@withContext false
                 val started = android.os.SystemClock.uptimeMillis()
                 refine(waiting).also {
                     elapsedMs = android.os.SystemClock.uptimeMillis() - started
@@ -1034,9 +1050,11 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             if (def.name.isNotEmpty()) {
                 // 导入的方案用户没切过（user.yaml 里没有这一项）就按方案写的默认值（reset），不能一律当成关：
                 // 导入的声笔 sbxm 写 pro_char reset: 1（单字），原来被改成 0（词组）（GitHub #105）。
+                // 内置五笔繁体方案（wubi86_trad / wubi86_trad_pinyin）显式声明 zh_trad reset: 1，同样必须尊重其默认值（F7）。
                 val key = "var/option/${def.name}"
+                val honorDeclaredDefault = useDeclaredDefault || def.name == "zh_trad"
                 val value = if (service.rimeEngine.getUserConfigString(key) != null) service.rimeEngine.getUserConfigBool(key)
-                    else useDeclaredDefault && def.reset == 1
+                    else honorDeclaredDefault && def.reset == 1
                 service.rimeEngine.setOption(def.name, value)
             } else if (def.options.isNotEmpty()) {
                 val activeIndex = def.options.indexOfFirst { service.rimeEngine.getUserConfigBool("var/option/$it") }

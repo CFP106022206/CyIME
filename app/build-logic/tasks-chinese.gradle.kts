@@ -1452,7 +1452,9 @@ val prepareChineseDictionaries by tasks.registering {
                     // +7（11/4）；空输入框 2153 句 +9（10/1）；上文无关 1146 句 −5（1/6）。其他双拼方案由这份生成，同用此值。
                     "  context_weight: 0.5\n" +
                     // 2026-12-22 单打一个词时按前文重挑首选，同全拼。
-                    "  word_choice_weight: 0.75\n  word_choice_margin: 0.5\n"
+                    "  word_choice_weight: 0.75\n  word_choice_margin: 0.5\n" +
+                    // 2026-12-25 邻键纠错强度滑条默认值（F6：供 SpellingPatches.leadLines 写入双拼强度档位）。
+                    "  correction_lead_bias: 2.3\n"
             })
         // Double pinyin after a pause (2026-11-16): one key left out, a key pressed twice, two keys swapped. A helper
         // prism spells every two-key code those ways as well; it is read only after a pause, and candidate_policy.cc

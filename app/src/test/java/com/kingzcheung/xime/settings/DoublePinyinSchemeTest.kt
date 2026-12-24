@@ -251,8 +251,9 @@ class DoublePinyinSchemeTest {
         assertFalse(text.contains(DoublePinyinScheme.pauseId(DoublePinyinScheme.FLYPY.id)))
         val layout = DoublePinyinScheme.layoutVariantId(custom.id, "custom_pinyin_" + "2".repeat(32))
         val merged = custom.layoutSchema(text, layout, "二十键", listOf("q", "we", "r"))
-        assertFalse(merged.contains(DoublePinyinScheme.PAUSE_PREFIX) || merged.contains("cyime_omission_schema") ||
+        assertFalse(merged.contains(DoublePinyinScheme.PAUSE_PREFIX) ||
             merged.contains("cyime_pause_correction") || merged.contains("max_keys"))
+        assertTrue(merged.contains("\ncyime_omission_schema: \"\"\n"))
         assertTrue(merged.contains("  dependencies:\n    - melt_eng\n"))
     }
 

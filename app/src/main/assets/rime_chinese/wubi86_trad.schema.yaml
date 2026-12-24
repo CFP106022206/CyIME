@@ -47,7 +47,7 @@ engine:
     - punct_translator
     - reverse_lookup_translator
     - table_translator
-    - lua_translator@date_translator # 自定义系统变量输出
+    - lua_translator@*date_translator # 自定义系统变量输出
   filters:
     # 设置 › 中文输入 › 中文输出 的几项（时间日期、表情、符号名、化学式、繁体输出）五笔也要生效（12-14：设置写什么就做到什么，
     # 同笔画、仓颉、九键）。表按简体词查，放在转繁体之前。
@@ -58,6 +58,7 @@ engine:
     - simplifier@cyime_symbols
     - simplifier@cyime_chemistry
     - simplifier@tradition
+    - uniquifier
     # - lua_filter@single_char_first_filter # 单字优先方法
 
 speller:
