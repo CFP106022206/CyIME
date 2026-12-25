@@ -83,6 +83,7 @@ fun JapaneseKanaKeyboardLayout(
     CompositionLocalProvider(
         LocalKeyCornerRadius provides keyCornerRadius,
         LocalKeyVisualPadding provides PaddingValues(horizontal = (keySpacingX ?: 2.dp), vertical = (keySpacingY ?: 2.dp)),
+        LocalShiftSlideTargets provides ctrlTargets.takeIf { onCtrlShortcut != null },
     ) {
         Box(bodyModifier.fillMaxSize()) {
         Row(Modifier.fillMaxSize()
@@ -227,8 +228,18 @@ fun JapaneseKanaKeyboardLayout(
                     shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius)
             }
         }
-        if (onCtrlShortcut != null) ShiftSlideLine(ctrlTargets, { ctrlTargets.keyboardBounds.topLeft },
-            accentColor, Modifier.matchParentSize())
+        if (onCtrlShortcut != null) {
+            ShiftSlideLine(ctrlTargets, { ctrlTargets.keyboardBounds.topLeft },
+                accentColor, Modifier.matchParentSize())
+            CtrlShortcutBubbleOverlay(
+                targets = ctrlTargets,
+                rootOrigin = { ctrlTargets.keyboardBounds.topLeft },
+                keyBackground = keyBackgroundColor,
+                keyText = keyTextColor,
+                accent = accentColor,
+                keyboardWidth = ctrlTargets.keyboardBounds.width,
+            )
+        }
         }
     }
     }
@@ -270,6 +281,8 @@ internal fun KanaFlickButton(
     val release = keyReleaseOrShared(null, onPress != null)
     var pressed by remember { mutableStateOf(false) }
     val pressedLook = LocalKeyboardInputPreferences.current.keyHighlightEnabled && pressed
+    val ctrlHovered = ctrlLetter != null && ctrlTargets?.ctrl == true &&
+        ctrlTargets.hovered?.bounds?.center?.let(ctrlBounds::contains) == true
     var flickPreview by remember { mutableStateOf<KeyFlickPreview?>(null) }
     val density = LocalDensity.current
     val suppressCursorMove = LocalSuppressCursorMove.current
@@ -337,7 +350,7 @@ internal fun KanaFlickButton(
                 pressed = pressedLook,
                 opacityScale = glassFunctionKeyScale(background),
                 functionDepth = glassFunctionKeyDepth(background),
-            )).keyHeldHighlight(pressedLook)),
+            )).keyHeldHighlight(pressedLook || ctrlHovered)),
         contentAlignment = Alignment.Center,
     ) {
         val contentScale = keyContentScale(maxWidth.value, maxHeight.value)
