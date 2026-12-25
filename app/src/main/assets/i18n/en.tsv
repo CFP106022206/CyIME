@@ -2381,6 +2381,11 @@ Ctrl（!@# 键）	Ctrl (the !@# key)
 从{0}调低 {1} dp	{1} dp lower than {0}
 固定键盘	Fixed keyboard
 底部位置	Bottom position
+额外抬高键盘	Extra keyboard lift
+额外抬高 0 dp	Extra lift 0 dp
+额外抬高 {0} dp	Extra lift {0} dp
+键盘已自动避让系统导航栏与手势条；仅在习惯更高按键位时可额外抬高	Keyboard automatically avoids system bars and gesture hints; add extra lift only if you prefer higher keys
+降低	Lower
 调低	Lower
 抬高	Raise
 底部诊断	Bottom diagnostics
@@ -2388,6 +2393,7 @@ Ctrl（!@# 键）	Ctrl (the !@# key)
 按键与手势	Keys & gestures
 键盘上显示的字	Text shown on the keyboard
 角标与气泡	Hints & popups
+角标大小：{0}%	Hint size: {0}%
 角标不透明度：{0}%	Hint opacity: {0}%
 按键与手势 › 按键角标的符号和数字	Keys & gestures › Key hint symbols and digits
 键盘顶部样式	Keyboard top style
@@ -2953,6 +2959,7 @@ CommentDisplayCard - 显示注释	=
 视觉样式	Visual style
 按键形状	Key shape
 按键字号	Key label size
+角标大小	Hint size
 角标不透明度	Hint opacity
 拼音气泡不透明度	Pinyin bubble opacity
 启用智能联想	Enable smart prediction
@@ -5739,3 +5746,23 @@ Qwen3-ASR 0.6B · 录音和字幕精修	Qwen3-ASR 0.6B · Refines recordings and
 已更新「{0}」并加入拼音词库，全拼、简拼与语音热词均可用	Updated “{0}” and added to Pinyin dictionary
 已保存短语「{0}」，但未能写入拼音词库，请检查读音或在「查词」页补充	Saved phrase “{0}”, but could not add to Pinyin dictionary; check the reading or add it in Lookup
 已更新短语「{0}」，但未能写入拼音词库，请检查读音或在「查词」页补充	Updated phrase “{0}”, but could not add to Pinyin dictionary; check the reading or add it in Lookup
+柔光·鼠尾草	Soft Sage
+几何·琥珀	Geo Amber
+设计主题	Design themes
+自带独立字体、键帽造型与图标风格。点击可预览。	Includes dedicated typography, keycap shapes, and icon style. Tap to preview.
+设计主题自带材质外观，换配色方案后恢复	Design themes use their own surface finish; switch to a color scheme to restore
+允许相机后，在键盘内拍照识别	Allow the camera to read text from photos inside the keyboard
+重拍	Retake
+已复制到剪贴板	Copied to clipboard
+未能自动回到输入框，已复制到剪贴板	Could not return to the text field; copied to clipboard
+当前输入框暂不支持直接上屏，已复制到剪贴板	This field doesn't support direct insertion; copied to clipboard
+输入剪贴板内容	Enter clipboard text
+编辑剪贴板	Edit clipboard
+新增固定	Add pinned item
+编码（选填，如 dh）	Code (optional, e.g. dh)
+葡萄牙语（巴西）	Portuguese (Brazil)
+葡萄牙语（巴西）补全词表	Portuguese (Brazil) word list
+巴西葡萄牙语键盘的单词补全，约 3.8 万个常用词。不打重音也能补全：nao → não、voce → você、coracao → coração。	Word completion for the Brazilian Portuguese keyboard, about 38,000 common words. Works without accents: nao → não, voce → você, coracao → coração.
+候选显示全部表情	All emoji in candidates
+包含非常用及更多新表情（如 🧋、🕴）；关闭时只出常用表情	Include less common and more emoji (e.g. 🧋, 🕴); off shows common emoji only
+要先打开「候选里显示表情」	Turn on “Emoji in candidates” first

@@ -398,6 +398,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private var hasMeasuredBottomInsets = false
     private var systemButtonsVisible = false
     private var hostBottomGapPx = 0
+    private var measuredWindowBottomGapPx = 0
+    private var sampledBottomBackdropColor: androidx.compose.ui.graphics.Color? = null
+    private var lastAppliedNavBarColor: Int = android.graphics.Color.TRANSPARENT
+    private var lastAppliedLightNavIcons: Boolean = false
     private val navigationUnderlay = ImeNavigationUnderlay()
 
     private fun floatingMinimumBottomDp() = imeBottomSpaceDp(floatingMinimumInsetPxState.value, resources.displayMetrics.density)
@@ -407,38 +411,50 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // 窗口切换时 null 是尚未上报，不代表系统栏已消失。首次出现先保守估算。
         if (insets == null && hasMeasuredBottomInsets) return
         val win = window.window
+        val density = resources.displayMetrics.density
         val normal = if (insets != null) extractBottomInset(insets, win) else
-            (tryGetNavBarHeightDp(this, win) * resources.displayMetrics.density).roundToInt()
+            (tryGetNavBarHeightDp(this, win) * density).roundToInt()
         if (insets != null) hasMeasuredBottomInsets = true
         val previousSuggestion = suggestedBottomDp()
         bottomInsetPxState.value = normal
-        // 底部是哪种导航只判断一次（决策表 classifyBottomNav），固定键盘、悬浮键盘和诊断行都用这一份。
+        // 当帧真实窗口几何统一算一次：固定键盘、悬浮键盘和诊断行共用这一份，不再按品牌猜谜。
         val reading = if (win != null && insets != null) readBottomNav(insets, this, win) else null
-        val position = SettingsPreferences.keyboardBottomPosition(this)
         val minimum = if (win != null && insets != null && reading != null)
-            fixedKeyboardMinimumInsetPx(insets, win, normal, position, reading) else normal
+            fixedKeyboardMinimumInsetPx(insets, win, normal, SettingsPreferences.KeyboardBottomPosition.AUTO, reading) else normal
         val gap = if (::keyboardContainer.isInitialized) keyboardContainer.bottomGapInWindowPx(win) else 0
+        val windowGap = win?.let(::checkImeWindowReachesScreenBottom) ?: 0
         val reported = maxOf(normal, minimum, reading?.imeButtonsPx ?: 0)
-        hostBottomGapPx = reported - remainingBottomInsetPx(reported, gap, reported)
+        hostBottomGapPx = reported - remainingBottomInsetPx(reported, gap, reported, density)
         val buttons = reading?.let { classifyBottomNav(it).kind }?.let {
             it != BottomNavKind.GESTURE && it != BottomNavKind.UNKNOWN
         } ?: false
-        if (buttons != systemButtonsVisible) {
-            systemButtonsVisible = buttons
+        val windowBgDirty = buttons != systemButtonsVisible || windowGap != measuredWindowBottomGapPx
+        systemButtonsVisible = buttons
+        measuredWindowBottomGapPx = windowGap
+        if (windowBgDirty) {
             applyWindowBackground()
         }
-        fixedMinimumInsetPxState.value = remainingBottomInsetPx(minimum, hostBottomGapPx, reported)
-        // 「底部位置」只管固定键盘：悬浮键盘的最低位置按系统按钮和手势区算。
+        fixedMinimumInsetPxState.value = remainingBottomInsetPx(minimum, hostBottomGapPx, reported, density)
+        // 悬浮键盘的最低位置按真实系统按钮与底部上滑手势区算。
         floatingMinimumInsetPxState.value = if (win != null && insets != null && reading != null)
             floatingMinimumInsetPx(win, insets, normal, reading) else minimum
         val requested = if (win != null && insets != null)
             fixedKeyboardBottomInsetPx(insets, win, normal, minimum) else normal
-        fixedBottomInsetPxState.value = remainingBottomInsetPx(requested, hostBottomGapPx, reported)
-        if (reading != null) SettingsPreferences.setKeyboardBottomDiagnostic(this, bottomNavDiagnostic(this, reading, position,
-            SettingsPreferences.getKeyboardBottomAdjustmentDp(this), fixedBottomInsetPxState.value, hostBottomGapPx))
-        // 设置页的「底部留白校准」看不到输入法窗口，记下这次量到的可调低范围，调低按到下限就停。
+        fixedBottomInsetPxState.value = remainingBottomInsetPx(requested, hostBottomGapPx, reported, density)
+        if (reading != null) SettingsPreferences.setKeyboardBottomDiagnostic(this, bottomNavDiagnostic(
+            context = this,
+            r = reading,
+            position = SettingsPreferences.KeyboardBottomPosition.AUTO,
+            adjustmentDp = SettingsPreferences.getKeyboardBottomPaddingDp(this),
+            keptPx = fixedBottomInsetPxState.value,
+            reservedPx = hostBottomGapPx,
+            windowGapPx = measuredWindowBottomGapPx,
+            navBarColorArgb = lastAppliedNavBarColor,
+            lightNavIcons = lastAppliedLightNavIcons,
+        ))
+        // 设置页的「底部留白校准」看不到输入法窗口，记下这次量到的可调低范围。
         if (insets != null) SettingsPreferences.setKeyboardBottomLoweringLimitDp(this,
-            suggestedBottomDp() - imeBottomSpaceDp(minimum, resources.displayMetrics.density))
+            suggestedBottomDp() - imeBottomSpaceDp(minimum, density))
         val state = uiState.value
         if (state.isFloatingMode && !state.showKeyboardResize && previousSuggestion != suggestedBottomDp() &&
             SettingsPreferences.getFloatingOffsetY(this, resources.configuration.screenWidthDp > resources.configuration.screenHeightDp, -1) < 0) {
@@ -447,12 +463,16 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     /**
-     * 固定卡片的位置变了就自检一次底边：输入法窗口没铺到屏幕底边就让它铺到底（[checkImeWindowReachesScreenBottom]），
-     * 并记下卡片底下实际空出多少、按规则该空多少，手机上一看日志就知道那条是谁留的。
+     * 只读记录固定卡片底边与窗口底边差值，不再在卡片布局回调里改写窗口参数。
+     * 若系统剪裁了窗口底边且差值变化，同步触发一次窗口栏色兜底。
      */
     private fun checkFixedKeyboardBottom(cardBottomInWindowPx: Int, expectedGapDp: Int) {
         val win = window.window ?: return
         val windowGap = checkImeWindowReachesScreenBottom(win)
+        if (windowGap != measuredWindowBottomGapPx) {
+            measuredWindowBottomGapPx = windowGap
+            applyWindowBackground()
+        }
         val cardGap = win.decorView.height - cardBottomInWindowPx
         val expected = (expectedGapDp * resources.displayMetrics.density).roundToInt()
         FileLogger.d(TAG, "bottom-edge: windowGap=$windowGap cardGap=$cardGap expected=$expected " +
@@ -1441,6 +1461,15 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     finishStylusHandwriting()
                 }
             }
+            override fun isPointOnKeyboard(rawX: Float, rawY: Float): Boolean {
+                if (!isInputViewShown) return false
+                val kb = window?.window?.decorView ?: return false
+                if (kb.width <= 0 || kb.height <= 0) return false
+                val loc = IntArray(2)
+                kb.getLocationOnScreen(loc)
+                return rawX >= loc[0] && rawX < loc[0] + kb.width &&
+                    rawY >= loc[1] && rawY < loc[1] + kb.height
+            }
         })
     }
 
@@ -1783,6 +1812,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 // 正在打的拼音当场按新设置出候选，不用等下一个字母键（以前关了繁体直接点候选或空格，上屏的还是繁体）。
                 com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.TRADITIONAL_OUTPUT_KEY,
                 com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.CANDIDATE_EMOJI_KEY,
+                SettingsPreferences.KEY_CANDIDATE_ALL_EMOJI,
                 com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.DATETIME_CANDIDATES_KEY,
                 com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.SYMBOL_NAMES_KEY,
                 com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.CHEMICAL_FORMULAS_KEY,
@@ -1915,6 +1945,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private var directBootInputView: DirectBootPasswordView? = null
 
     override fun onCreate() {
+        setTheme(com.kingzcheung.xime.R.style.Theme_Xime_Ime)
         super.onCreate()
         ImeServiceLiveness.alive = true
         // 允许 IME 窗口绘制到摄像头挖孔/刘海区域（横屏时背景覆盖全屏）
@@ -2008,10 +2039,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private fun applyDirectBootWindowBarColors() {
         val win = window.window ?: return
         runCatching {
-            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(win, false)
+            configureImeWindowEdges(win)
             win.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
             win.setDimAmount(0f)
-            if (AndroidPlatform.barContrast) win.isNavigationBarContrastEnforced = false
             val navColor = directBootInputView?.backgroundColorArgb
                 ?: if ((resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
                     android.content.res.Configuration.UI_MODE_NIGHT_YES) 0xFF1B1C1F.toInt() else 0xFFE8EAED.toInt()
@@ -3489,6 +3519,15 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 val cardBg = hardwarePalette.background
                 val keyboardBgColor = com.kingzcheung.xime.ui.theme.KeyboardThemes.getKeyboardBackgroundColor(state.themeId, isDark)
                 val rootTheme = com.kingzcheung.xime.ui.theme.KeyboardThemes.getRenderingScheme(state.themeId)
+                val sampledBottomEdgeColor = com.kingzcheung.xime.ui.theme.rememberKeyboardBottomEdgeColor(
+                    rootTheme.keyboardBackground, isDark, keyboardBgColor,
+                )
+                LaunchedEffect(sampledBottomEdgeColor, isDark, state.themeId) {
+                    if (sampledBottomBackdropColor != sampledBottomEdgeColor) {
+                        sampledBottomBackdropColor = sampledBottomEdgeColor
+                        applyWindowBackground()
+                    }
+                }
                 val contentHeight = if (state.showKeyboardResize) state.resizePreviewHeightDp else floatingCardContentHeight + overlayPanelExtra
                 val navigationStripCard = remember(state.isFloatingMode, state.isCompact, state.voiceCollapsed, state.showKeyboardResize) {
                     fixedCardRootState.value = null
@@ -3516,7 +3555,13 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     running = backgroundMotionWindowShown.value,
                     slides = backgroundSlides,
                 )
+                val continuousBackdropExtDp = if (!state.isFloatingMode && !roundedKeyboardBottom && !handwritingExpanded && activeBottomDp > 0) {
+                    activeBottomDp.dp
+                } else 0.dp
                 XimeTheme(darkTheme = isDarkTheme, themeId = state.themeId) {
+                    CompositionLocalProvider(
+                        com.kingzcheung.xime.ui.theme.LocalKeyboardBackdropBottomExtensionDp provides continuousBackdropExtDp,
+                    ) {
                     com.kingzcheung.xime.ui.theme.KeyboardBackdropHost(
                         enabled = frostedGlass.enabled && !state.isCompact && !state.voiceCollapsed && !state.isFloatingMode && !roundedKeyboardBottom,
                         background = rootTheme.keyboardBackground, isDark = isDark,
@@ -4039,7 +4084,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                 onBounds = { updateNavigationGlassStrip(it) },
                                 surface = Modifier
                                     .graphicsLayer { alpha = keyboardLayerOpacity }
-                                    .keyboardBackgroundBelowCard(rootTheme.keyboardBackground, isDark, keyboardBgColor,
+                                    .keyboardBackgroundBelowCard(rootTheme.keyboardBackground, isDark, sampledBottomEdgeColor,
                                         card = stripCard, filledSides = filledSides),
                             )
                         }
@@ -4466,6 +4511,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                             }
                        }
                       }
+                    }
                  }
              }
          } }
@@ -4578,6 +4624,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     override fun onConfigureWindow(win: Window, isFullscreen: Boolean, isCandidatesOnly: Boolean) {
         win.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+        configureImeWindowEdges(win)
     }
 
     override fun setInputView(view: View) {
@@ -5891,6 +5938,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // Search belongs to the field it was opened in; another field starts without it.
         if (!sameField) closeClipboardSearch(openBoard = false)
         // B08: 切换应用、输入框、密码框或无痕模式下立即清空 OCR 内存草稿，不跨安全边界泄露。
+        com.kingzcheung.xime.ocr.DocumentOcrActivity.noteExternalHostPackage(attribute?.packageName, packageName)
         com.kingzcheung.xime.ocr.OcrTemporaryDraft.onEditorBoundary(
             packageName = attribute?.packageName,
             fieldId = attribute?.fieldId ?: 0,
@@ -6099,6 +6147,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         }
         attribute?.let { updateEnterKeyText(it) }
         adoptInlineHandoff(attribute)
+        tryCommitPendingOcrText(attribute)
     }
 
     private suspend fun collectClipboardSuggestions() {
@@ -6222,6 +6271,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         if (::keyboardContainer.isInitialized) keyboardContainer.requestLayout()
         requestHardwareCursorUpdates()
         openPendingOcrPanel()
+        tryCommitPendingOcrText(info)
         openPendingKeyboardPanel()
         // 释义词典与辅助码注释表随设置后台按需加载/释放；选拼音时不占内存。
         com.kingzcheung.xime.gloss.CandidateGlossary.prepare(this)
@@ -6558,19 +6608,18 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         val isDark = isDarkTheme()
         try {
             val theme = com.kingzcheung.xime.ui.theme.KeyboardThemes.getRenderingScheme(state.themeId)
-            // 图片背景无法映射到 window 层，用主题主色作为导航栏/窗口兜底色；
-            // solid / gradient 用解析出的键盘背景兜底色。
-            val bgColor = if (theme.keyboardBackground?.type == "image") {
-                com.kingzcheung.xime.ui.theme.KeyboardThemes.getPrimaryColor(state.themeId, isDark)
-            } else {
-                com.kingzcheung.xime.ui.theme.KeyboardThemes.getKeyboardBackgroundColor(state.themeId, isDark)
-            }
+            val fallbackBg = com.kingzcheung.xime.ui.theme.KeyboardThemes.getKeyboardBackgroundColor(state.themeId, isDark)
+            // 使用底边真实落点色（图片裁切+遮罩后采样、渐变底边色或纯色），不再拿主题主色或透明色误导系统底栏。
+            val backdropColor = sampledBottomBackdropColor
+                ?: com.kingzcheung.xime.ui.theme.resolveBottomEdgeColor(theme.keyboardBackground, isDark, fallbackBg)
             val rounded = SettingsPreferences.roundedKeyboardBottom(this)
-            val transparentCorners = rounded && !systemButtonsVisible
+            val transparentHostBackdrop = state.isFloatingMode || state.isCompact || state.voiceCollapsed ||
+                (rounded && !systemButtonsVisible && keyboardBottomSpaceDp(state) > 0)
             window.window?.let { win ->
+                configureImeWindowEdges(win)
+                var appliedNavColor = android.graphics.Color.TRANSPARENT
                 if (state.isCompact || state.voiceCollapsed) {
                     // 硬件键盘候选栏模式：窗口透明
-                    androidx.core.view.WindowCompat.setDecorFitsSystemWindows(win, false)
                     win.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
                     win.setDimAmount(0f)
                     win.setNavigationBarColor(android.graphics.Color.TRANSPARENT)
@@ -6579,51 +6628,41 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     win.setDimAmount(0f)
                     win.setNavigationBarColor(android.graphics.Color.TRANSPARENT)
                 } else {
-                    // 非浮动模式：参考成熟输入法 FULL 方案的背景/高度布局。
-                    // 1) edge-to-edge：窗口绘制到系统导航栏后面，键盘背景（渐变/图片）可延伸到底部；
-                    // 2) 窗口背景透明：键盘内容由 Compose 绘制，键盘上方露出应用内容而不是白色/主题色块；
-                    // 系统可能把输入视图抬高，Compose 画不到的那段由窗口底色托住，不能透出宿主正文。
-                    androidx.core.view.WindowCompat.setDecorFitsSystemWindows(win, false)
                     val glass = com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(this, isDark).frostedGlass
-                    navigationUnderlay.color = bgColor.copy(alpha = 1f).toArgb()
+                    val opaqueBackdropArgb = backdropColor.copy(alpha = 1f).toArgb()
+                    navigationUnderlay.color = opaqueBackdropArgb
                     navigationUnderlay.setCard(fixedCardBounds)
-                    win.setBackgroundDrawable(if (transparentCorners || glass.enabled || state.keyboardOpacity < 1f ||
+                    win.setBackgroundDrawable(if (transparentHostBackdrop || glass.enabled || state.keyboardOpacity < 1f ||
                         state.showKeyboardResize || state.handwritingExpanded) android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
                         else navigationUnderlay)
                     win.setDimAmount(0f)
-                    if (AndroidPlatform.barContrast) win.isNavigationBarContrastEnforced = transparentCorners
-                    if (AndroidPlatform.navBarColorIgnored) {
-                        // Android 15 起（targetSdk 35）这个颜色系统不再画，导航区照旧由 Compose 画；只是把键盘底色报出去，
-                        // 小米「输入法全面屏优化」（含 LSP 模块开的）用它给键盘下面那条系统栏上色，不报就是系统默认色（#144）。
-                        // 图片、渐变和玻璃由键盘绘制。圆角下方有系统按钮时也要提供可读的底色。
-                        val bgType = theme.keyboardBackground?.type
-                        val iosGradient = state.themeId == com.kingzcheung.xime.ui.theme.TransparentGlassTheme.ID
-                        val transparentNav = glass.enabled || transparentCorners || bgType == "image" || (bgType == "gradient" && !iosGradient)
-                        win.setNavigationBarColor(if (transparentNav) android.graphics.Color.TRANSPARENT
-                            else (if (iosGradient) com.kingzcheung.xime.ui.theme.resolveKeyboardPalette(state.themeId, isDark).surface else bgColor)
-                                .copy(alpha = 1f).toArgb())
-                    } else {
-                        win.setNavigationBarColor(android.graphics.Color.TRANSPARENT)
-                    }
+                    // 固定键盘自有连续底色/底图，绝不再因底部圆角反手打开系统对比度白底遮罩。
+                    if (AndroidPlatform.barContrast) win.isNavigationBarContrastEnforced = false
+                    // Android 15+（系统自绘忽略栏色，但 ColorOS/HyperOS 等读它给外置条着色）或窗口被 OEM 截断在导航栏上方时，
+                    // 上报底边真实代表色避免落回纯白；Android 14 及以下窗口已直达屏底时传透明，让单层连续底图直透到底边。
+                    val useOpaqueNavHint = !glass.enabled && !transparentHostBackdrop && state.keyboardOpacity >= 1f &&
+                        (AndroidPlatform.navBarColorIgnored || measuredWindowBottomGapPx > 0)
+                    appliedNavColor = if (useOpaqueNavHint) opaqueBackdropArgb else android.graphics.Color.TRANSPARENT
+                    win.setNavigationBarColor(appliedNavColor)
                 }
                 // 状态栏底色也要透明（11-05 微信打开键盘时点图片预览，键盘收起前屏幕顶上有条黑线）：
-                // 系统给输入法窗口开了 FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS，状态栏底色默认是系统主题的不透明深色。
-                // 平时输入法窗口在状态栏下面，用不上；应用切到全屏（图片预览、视频）隐藏状态栏那一下，
-                // 输入法窗口先长到屏幕顶上、状态栏还没退完，系统就在窗口顶上画一条状态栏高的深色底，直到键盘收起。
                 win.statusBarColor = android.graphics.Color.TRANSPARENT
                 if (AndroidPlatform.barContrast) win.isStatusBarContrastEnforced = false
+                var appliedLightIcons = false
                 win.decorView?.let { decor ->
                     val controller = androidx.core.view.WindowInsetsControllerCompat(win, decor)
                     val systemDark = (resources.configuration.uiMode and
                         android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
                         android.content.res.Configuration.UI_MODE_NIGHT_YES
-                    val colors = KeysConfigHelper.getKeyboardColors()
-                    val textValue = if (isDark) colors.keyTextColorDark else colors.keyTextColor
-                    val textColor = com.kingzcheung.xime.ui.theme.KeyboardThemes.getKeyTextColorOverride(state.themeId, isDark)
-                        ?: androidx.compose.ui.graphics.Color(if (textValue > 0xFFFFFF) textValue else (0xFF000000L or textValue))
-                    controller.isAppearanceLightNavigationBars =
-                        com.kingzcheung.xime.ui.keyboard.useDarkNavigationIcons(transparentCorners || state.isFloatingMode || state.isCompact || state.voiceCollapsed, systemDark, textColor.luminance())
+                    appliedLightIcons = com.kingzcheung.xime.ui.keyboard.useDarkNavigationIconsForBackdrop(
+                        transparentHostBackdrop = transparentHostBackdrop,
+                        systemDark = systemDark,
+                        backdropLuminance = backdropColor.luminance(),
+                    )
+                    controller.isAppearanceLightNavigationBars = appliedLightIcons
                 }
+                lastAppliedNavBarColor = appliedNavColor
+                lastAppliedLightNavIcons = appliedLightIcons
                 // setDecorFitsSystemWindows(false) 后必须重新分发 insets，
                 // 否则 onApplyWindowInsets 不会触发、底部导航栏高度检测不到。
                 win.decorView?.requestApplyInsets()
@@ -7119,6 +7158,93 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         if (com.kingzcheung.xime.ocr.DocumentOcrActivity.takePending()) {
             showScreenKeyboardFromHardware(OverlayRoute.Ocr)
             keyboardViewModel.showOverlay(OverlayRoute.Ocr)
+        }
+    }
+
+    internal fun canCommitOcrToHost(): Boolean {
+        if (com.kingzcheung.xime.ocr.DocumentOcrActivity.isHostActive()) {
+            return com.kingzcheung.xime.ocr.DocumentOcrActivity.hasExternalReturnHost()
+        }
+        return currentInputConnection != null
+    }
+
+    internal fun closeOcrReview() {
+        com.kingzcheung.xime.ocr.OcrTemporaryDraft.clear()
+        closeQuickSend()
+        keyboardViewModel.closeOverlay()
+        com.kingzcheung.xime.ocr.DocumentOcrActivity.finishHost()
+    }
+
+    internal fun commitOcrText(text: String) {
+        if (text.isBlank()) return
+        com.kingzcheung.xime.ocr.OcrTemporaryDraft.clear()
+        closeQuickSend()
+        keyboardViewModel.closeOverlay()
+        if (com.kingzcheung.xime.ocr.DocumentOcrActivity.isHostActive()) {
+            if (com.kingzcheung.xime.ocr.DocumentOcrActivity.hasExternalReturnHost()) {
+                val expectedPkg = com.kingzcheung.xime.ocr.DocumentOcrActivity.externalReturnPackage()
+                val token = com.kingzcheung.xime.ocr.OcrPendingCommit.arm(text, expectedPkg)
+                com.kingzcheung.xime.ocr.DocumentOcrActivity.finishHost()
+                mainHandler.postDelayed({
+                    val unconsumed = com.kingzcheung.xime.ocr.OcrPendingCommit.consumeIfUnconsumed(token)
+                    if (unconsumed != null) {
+                        com.kingzcheung.xime.ocr.saveOcrDraft(this, unconsumed)
+                        com.kingzcheung.xime.ui.i18n.UiToast.makeText(
+                            this,
+                            "未能自动回到输入框，已复制到剪贴板",
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }, 1800L)
+            } else {
+                com.kingzcheung.xime.ocr.saveOcrDraft(this, text)
+                com.kingzcheung.xime.ui.i18n.UiToast.makeText(
+                    this,
+                    "已复制到剪贴板",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+                com.kingzcheung.xime.ocr.DocumentOcrActivity.finishHost()
+            }
+            return
+        }
+        // 清理打开拍照识别前可能残留的未上屏拼音组合，避免下次按键带回旧编码。
+        if (candidateState.value.isComposing || candidateState.value.inputText.isNotEmpty() || rimeEngine.getInput().isNotEmpty()) {
+            rimeEngine.clearComposition()
+            currentInputConnection?.finishComposingText()
+            candidateState.value = candidateState.value.copy(
+                candidates = emptyList(),
+                candidateComments = emptyList(),
+                inputText = "",
+                preeditText = "",
+                isComposing = false,
+            )
+        }
+        val result = commitTextAndPredict(text, isPaste = true)
+        if (result != TextCommitResult.ACCEPTED_HOST) {
+            com.kingzcheung.xime.ocr.saveOcrDraft(this, text)
+            com.kingzcheung.xime.ui.i18n.UiToast.makeText(
+                this,
+                "当前输入框暂不支持直接上屏，已复制到剪贴板",
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    private fun tryCommitPendingOcrText(info: EditorInfo?) {
+        if (currentInputConnection == null || inputReadiness.ticket() == null) return
+        val pending = com.kingzcheung.xime.ocr.OcrPendingCommit.consumeIfReady(
+            packageName = info?.packageName,
+            ownPackage = packageName,
+            secret = EditorInfoClassifier.isSecretEditor(info),
+        ) ?: return
+        val result = commitTextAndPredict(pending, isPaste = true)
+        if (result != TextCommitResult.ACCEPTED_HOST) {
+            com.kingzcheung.xime.ocr.saveOcrDraft(this, pending)
+            com.kingzcheung.xime.ui.i18n.UiToast.makeText(
+                this,
+                "当前输入框暂不支持直接上屏，已复制到剪贴板",
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
         }
     }
 
