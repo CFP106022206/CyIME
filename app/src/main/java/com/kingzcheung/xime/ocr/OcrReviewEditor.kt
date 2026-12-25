@@ -98,8 +98,88 @@ internal object OcrTemporaryDraft {
 }
 
 /**
- * 拍照识字确认与编辑表单（B08 / O01-O04）：
- * 明确标注「复制全文」，在有效宿主输入框内提供独立「插入」（单次直接提交到正文，不碰剪贴板），
+ * 拍照识别从透明宿主（相册选图）返回原应用输入框时的待上屏队列：
+ * - 仅存内存，不落盘、不进剪贴板、不触发同步；
+ * - 限时 8 秒，仅允许回落到发起前的同一外部应用且非密码框；
+ * - 切到其他应用、密码框或超时一律清空，避免误提交。
+ */
+internal object OcrPendingCommit {
+    const val TTL_MS: Long = 8_000L
+
+    data class Entry(
+        val token: Long,
+        val text: String,
+        val expectedPackage: String?,
+        val armedAtMs: Long,
+    )
+
+    private var nextToken: Long = 0L
+
+    @Volatile
+    private var current: Entry? = null
+
+    @Synchronized
+    fun arm(
+        text: String,
+        expectedPackage: String?,
+        nowMs: Long = SystemClock.elapsedRealtime(),
+    ): Long {
+        if (text.isBlank()) {
+            current = null
+            return 0L
+        }
+        val token = ++nextToken
+        current = Entry(
+            token = token,
+            text = text,
+            expectedPackage = expectedPackage?.takeIf { it.isNotBlank() },
+            armedAtMs = nowMs,
+        )
+        return token
+    }
+
+    @Synchronized
+    fun consumeIfReady(
+        packageName: String?,
+        ownPackage: String,
+        secret: Boolean,
+        nowMs: Long = SystemClock.elapsedRealtime(),
+    ): String? {
+        val entry = current ?: return null
+        if (nowMs - entry.armedAtMs > TTL_MS || nowMs < entry.armedAtMs) {
+            current = null
+            return null
+        }
+        if (packageName == ownPackage) return null
+        if (secret || packageName.isNullOrBlank()) {
+            current = null
+            return null
+        }
+        if (entry.expectedPackage != null && entry.expectedPackage != packageName) {
+            current = null
+            return null
+        }
+        current = null
+        return entry.text
+    }
+
+    @Synchronized
+    fun consumeIfUnconsumed(token: Long): String? {
+        val entry = current ?: return null
+        if (token == 0L || entry.token != token) return null
+        current = null
+        return entry.text
+    }
+
+    @Synchronized
+    fun clear() {
+        current = null
+    }
+}
+
+/**
+ * 拍照识别确认与编辑表单：
+ * 明确标注「复制」与「上屏」（有效宿主输入框内直接提交到正文，不碰剪贴板），
  * 选中文字时仍保留选区「全选 / 复制 / 剪切 / 粘贴」以及「重拍 / 取消」。
  */
 @Composable
@@ -128,8 +208,8 @@ internal fun OcrReviewEditor(
         title = null,
         showCode = false,
         onRetake = onRetake,
-        saveText = "复制全文",
+        saveText = "复制",
         onInsert = onInsert,
-        insertText = "插入",
+        insertText = "上屏",
     )
 }
