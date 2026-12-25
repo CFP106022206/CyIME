@@ -172,6 +172,7 @@ class SettingsEffectGateTest {
             "繁体输出" to Need(listOf("traditionalization", "simplification", "zhuyin_simplified", "zh_tw")),
             "时间日期候选" to Need(listOf("_cyime_datetime_off"), listOf("cyime_datetime")),
             "候选里显示表情" to Need(listOf("emoji")),
+            "候选显示全部表情" to Need(listOf("cyime_emoji_all")),
             "打符号名出符号" to Need(listOf("cyime_symbol_names")),
             "化学式" to Need(listOf("cyime_chemical_formulas")),
             "希腊字母" to Need(listOf("cyime_greek_letters"), listOf("cyime_greek_letters")),

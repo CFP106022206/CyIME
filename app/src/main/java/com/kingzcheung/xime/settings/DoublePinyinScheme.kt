@@ -289,6 +289,7 @@ data class DoublePinyinScheme(
             |  filters:
             |    - cyime_candidate_policy
             |    - t9_filter
+            |    - simplifier@cyime_emoji_all
             |    - simplifier@emoji
             |    - simplifier@cyime_symbols
             |    - simplifier@cyime_chemistry
@@ -325,6 +326,11 @@ data class DoublePinyinScheme(
             |emoji:
             |  option_name: emoji
             |  opencc_config: emoji.json
+            |  inherit_comment: false
+            |
+            |cyime_emoji_all:
+            |  option_name: cyime_emoji_all
+            |  opencc_config: cyime_emoji_all.json
             |  inherit_comment: false
             |
             |cyime_symbols:
