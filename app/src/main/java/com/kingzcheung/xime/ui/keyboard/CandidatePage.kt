@@ -1094,7 +1094,14 @@ private fun SizedExpandedLeftRail(state: CandidatePageState, callbacks: Candidat
                 }
             }
         }
-        if (callbacks.onToggleSingleCharFilter == null) Spacer(Modifier.weight(1f)) else KeyButton(
+        // fork：九键「声」键开着时这格是「声」（同 CandidatePageContent 里那格；九键展开页走的是这里）。
+        val forkTone = callbacks.forkToneKey
+        if (forkTone != null) KeyButton(
+            text = "声", fontSize = 16.sp, onClick = forkTone,
+            backgroundColor = LocalFunctionKeyColors.current?.background ?: keyBg,
+            textColor = LocalFunctionKeyColors.current?.foreground ?: state.textColor,
+            modifier = Modifier.weight(1f).fillMaxWidth().testTag("expanded-fork-tone-key"), shadowEnabled = false)
+        else if (callbacks.onToggleSingleCharFilter == null) Spacer(Modifier.weight(1f)) else KeyButton(
             text = if (state.singleCharFilter) "候选" else "单字", onClick = callbacks.onToggleSingleCharFilter,
             backgroundColor = LocalFunctionKeyColors.current?.background ?: keyBg,
             textColor = LocalFunctionKeyColors.current?.foreground ?: state.textColor,
