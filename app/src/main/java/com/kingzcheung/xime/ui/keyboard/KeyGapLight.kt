@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -44,6 +45,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import com.kingzcheung.xime.settings.KeyGapLightConfig
 import com.kingzcheung.xime.settings.KeyGapLightStyle
 import com.kingzcheung.xime.ui.theme.LocalKeyboardPalette
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -1140,13 +1143,73 @@ internal fun keyGapLightSource(
     if (slideLit) LaunchedEffect(field, token) { field.press(token, currentKind) }
     if (caseAnchor) SideEffect { field.anchorCase(token) }
     val penWrites by rememberUpdatedState(LocalPenWritesOnKeyboard.current)
+    val penScope = rememberCoroutineScope()
     return gamepadModifier
         .onGloballyPositioned { field.place(token, it, currentPads) }
         .pointerInput(field) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                if (down.isConsumed || (penWrites && down.type.isPen())) return@awaitEachGesture
+                if (down.isConsumed) return@awaitEachGesture
                 val kind = currentKind
+                if (penWrites && down.type.isPen()) {
+                    // 笔在键盘上划过会被 penKeyboardInk 消费为写字（不误闪键缝）；点按或长按未被消费时正常触发键缝动效。
+                    var lit = false
+                    var consumed = false
+                    var moved = false
+                    var holdStarted = false
+                    var upTime = -1L
+                    val hold = currentHold
+                    val holdTimer = penScope.launch {
+                        delay(PEN_PRESS_LIGHT_DELAY_MS)
+                        if (!consumed && !moved && !lit) {
+                            lit = true
+                            field.press(token, kind)
+                            if (kind != GapLightKind.RISE && kind != GapLightKind.SWEEP && hold != null) {
+                                holdStarted = true
+                                field.holdStart(token, (hold - PEN_PRESS_LIGHT_DELAY_MS).coerceAtLeast(1L))
+                            }
+                        }
+                    }
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (change == null || change.isConsumed) {
+                                consumed = true
+                                break
+                            }
+                            val delta = change.position - down.position
+                            if (abs(delta.x) > viewConfiguration.touchSlop || abs(delta.y) > viewConfiguration.touchSlop) {
+                                moved = true
+                                if (holdStarted) {
+                                    field.holdEnd(token)
+                                    holdStarted = false
+                                }
+                            }
+                            if (event.changes.any { it.id != down.id && it.pressed && !it.previousPressed }) {
+                                if (holdStarted) {
+                                    field.holdEnd(token)
+                                    holdStarted = false
+                                }
+                            }
+                            if (!change.pressed) {
+                                upTime = change.uptimeMillis
+                                break
+                            }
+                        }
+                    } finally {
+                        holdTimer.cancel()
+                        if (holdStarted) field.holdEnd(token)
+                    }
+                    if (!consumed && upTime >= 0L) {
+                        if (!lit) field.press(token, kind)
+                        if ((kind == GapLightKind.RISE || kind == GapLightKind.SWEEP) &&
+                            currentTrigger == null && !moved && upTime - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis) {
+                            field.tap(token, kind)
+                        }
+                    }
+                    return@awaitEachGesture
+                }
                 field.press(token, kind)
                 if (kind == GapLightKind.RISE || kind == GapLightKind.SWEEP) {
                     // 键自己会报点按（[KeyGapLightTrigger.tap]）时听它的，这里不猜。

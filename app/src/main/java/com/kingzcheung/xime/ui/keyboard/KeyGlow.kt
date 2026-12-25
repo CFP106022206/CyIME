@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 import com.kingzcheung.xime.ui.theme.VisualStyles
@@ -34,6 +35,8 @@ internal const val KEY_CAP_DURATION_MS = 235
 /** Background tint kept while a key is held after the press animation, and its release fade. */
 internal const val KEY_GLOW_HOLD_ALPHA = 0.4f
 internal const val KEY_GLOW_RELEASE_MS = 180
+/** 键盘上开着「用笔写字」时，笔按下先等这段时间确认不是划笔写字；点按抬起立即亮，长按到点亮。 */
+internal const val PEN_PRESS_LIGHT_DELAY_MS = 140L
 
 private data class GlowSquare(val x: Float, val y: Float, val side: Float, val angle: Float, val spin: Float)
 
@@ -126,7 +129,41 @@ internal fun Modifier.keyGlow(
         awaitEachGesture {
             // 只旁观 DOWN，因此同一帧内按下/松开也不会丢失动画；不干扰拂动和长按。
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            if (down.isConsumed || (penWrites && down.type.isPen())) return@awaitEachGesture
+            if (down.isConsumed) return@awaitEachGesture
+            if (penWrites && down.type.isPen()) {
+                // 「键盘上用笔写字」开着时：笔划过会被外层 penKeyboardInk 消费成写字（不误闪按键）；
+                // 若未被消费（笔点击或长按按键），抬笔或按住确认后正常触发完整点击动效与炫光。
+                var lit = false
+                var consumed = false
+                val holdLight = scope.launch {
+                    delay(PEN_PRESS_LIGHT_DELAY_MS)
+                    if (!consumed && !lit) {
+                        lit = true
+                        pressLight()
+                    }
+                }
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                        if (change == null || change.isConsumed) {
+                            consumed = true
+                            break
+                        }
+                        if (!change.pressed) {
+                            if (!lit) {
+                                lit = true
+                                pressLight()
+                            }
+                            break
+                        }
+                    }
+                } finally {
+                    holdLight.cancel()
+                    if (lit) releaseLight()
+                }
+                return@awaitEachGesture
+            }
             pressLight()
             // Watch (never consume) until every pointer is up, then let the held colour fade.
             do {

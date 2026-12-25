@@ -138,7 +138,13 @@ fun T9KeyboardLayout(
     val configuration = LocalConfiguration.current
     val isLandscape = !isFloatingMode && configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
+    val keyboardInk = LocalKeyboardInk.current
+
     fun handleDelete() {
+        if (keyboardInk?.session?.hasInk == true) {
+            onKeyPress("delete")
+            return
+        }
         val cs = candidateState.value
         if (cs.auxCodeLabel.isNotEmpty()) {
             onKeyPress("delete")
@@ -490,8 +496,17 @@ private fun T9KeyboardSwipeOverlay(
         }
         CandidateDragLine(CandidateDropTargets.shared, { dragArea.topLeft },
             KeyboardThemes.getAccentColor(uiState.themeId, uiState.isDarkTheme), Modifier.matchParentSize())
+        val ctrlAccent = KeyboardThemes.getAccentColor(uiState.themeId, uiState.isDarkTheme)
         ShiftSlideLine(ctrlTargets, { dragArea.topLeft },
-            KeyboardThemes.getAccentColor(uiState.themeId, uiState.isDarkTheme), Modifier.matchParentSize())
+            ctrlAccent, Modifier.matchParentSize())
+        CtrlShortcutBubbleOverlay(
+            targets = ctrlTargets,
+            rootOrigin = { dragArea.topLeft },
+            keyBackground = bubbleBackgroundColor,
+            keyText = keyTextColor,
+            accent = ctrlAccent,
+            keyboardWidth = dragArea.width.takeIf { it > 0f } ?: keyboardBounds.width,
+        )
         if (glide) GlideTrailOverlay(trail, accentColor, Modifier.matchParentSize())
     }
     }
@@ -526,8 +541,7 @@ private fun T9KeyboardContent(
 ) {
     val t9DigitFontSize = if (compactMode) 13.sp else 16.sp
     val ctrlFontSize = if (compactMode) 11.sp else androidx.compose.ui.unit.TextUnit.Unspecified
-    val specialKeyTextColor = if (uiState.isDarkTheme) Color.White
-        else KeyboardThemes.getSpecialKeyTextColor(uiState.themeId, false)
+    val specialKeyTextColor = KeyboardThemes.getSpecialKeyTextColor(uiState.themeId, uiState.isDarkTheme)
 
     // 数字键滑动手势（keyboard.t9.keys，热重载经 configVersion 感知）：
     // 上滑默认直接上屏数字（T9 模式 onKeyPress(数字) 会进拼音数字码组合，须走 onCommitText），

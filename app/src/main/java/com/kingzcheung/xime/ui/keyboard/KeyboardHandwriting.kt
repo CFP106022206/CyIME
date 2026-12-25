@@ -18,6 +18,7 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.handwriting.HandwritingEngine
 import com.kingzcheung.xime.handwriting.HandwritingStrokeFx
 import com.kingzcheung.xime.handwriting.OverlappedHandwritingRecognizer
@@ -46,6 +47,50 @@ import kotlin.math.hypot
  * - 认出的字放进候选栏（和手写板同一套候选、注音、点选），空格上屏首选，接着打字母先上屏首选。
  */
 internal const val KEYBOARD_HANDWRITING_CLAIM_KEYS = 1.5f
+
+/**
+ * 键盘上手写（未打开独立手写面板）的保守识别门禁：
+ * 此时键盘同时承载按键输入与手写笔输入，低置信短划/误触杂笔直接丢弃（不往候选栏塞乱字），
+ * 只有打开独立手写面板时才走激进识别。
+ */
+internal const val KEYBOARD_INK_MIN_SINGLE_STROKE_DP = 24f
+internal const val KEYBOARD_INK_SINGLE_STROKE_MIN_CONFIDENCE = 0.28f
+internal const val KEYBOARD_INK_SHORT_SINGLE_STROKE_MIN_CONFIDENCE = 0.48f
+internal const val KEYBOARD_INK_MULTI_STROKE_MIN_CONFIDENCE = 0.12f
+
+internal fun filterConservativeKeyboardSegments(
+    strokes: List<List<StrokePoint>>,
+    segments: List<OverlappedHandwritingRecognizer.Segment>,
+    minSingleStrokeSpanPx: Float,
+): List<OverlappedHandwritingRecognizer.Segment> {
+    if (strokes.isEmpty() || segments.isEmpty()) return emptyList()
+    if (strokes.size == 1) {
+        val pts = strokes[0]
+        if (pts.isEmpty()) return emptyList()
+        var minX = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY
+        var minY = Float.POSITIVE_INFINITY
+        var maxY = Float.NEGATIVE_INFINITY
+        for (p in pts) {
+            if (p.x < minX) minX = p.x
+            if (p.x > maxX) maxX = p.x
+            if (p.y < minY) minY = p.y
+            if (p.y > maxY) maxY = p.y
+        }
+        val span = maxOf(maxX - minX, maxY - minY)
+        val topScore = segments.firstOrNull()?.candidates?.firstOrNull()?.score ?: 0f
+        val threshold = if (span < minSingleStrokeSpanPx) {
+            KEYBOARD_INK_SHORT_SINGLE_STROKE_MIN_CONFIDENCE
+        } else {
+            KEYBOARD_INK_SINGLE_STROKE_MIN_CONFIDENCE
+        }
+        if (topScore < threshold) return emptyList()
+    }
+    return segments.filter { seg ->
+        val topScore = seg.candidates.firstOrNull()?.score ?: 0f
+        topScore >= KEYBOARD_INK_MULTI_STROKE_MIN_CONFIDENCE
+    }
+}
 
 /** 键盘上手写的一轮：笔画、识别、候选去向；键盘层（KeyboardLayout）只管把笔画交给它和画笔迹。 */
 internal class KeyboardInk(
@@ -224,6 +269,8 @@ internal fun rememberKeyboardInk(
     language: InputLanguage = InputLanguage.CHINESE,
 ): KeyboardInk {
     val context = LocalContext.current.applicationContext
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val minSingleStrokeSpanPx = with(density) { KEYBOARD_INK_MIN_SINGLE_STROKE_DP.dp.toPx() }
     val scope = rememberCoroutineScope()
     val prefs = LocalKeyboardInputPreferences.current
     val pauseMs by rememberUpdatedState((prefs.handwritingPauseSeconds * 1000).toLong())
@@ -242,11 +289,12 @@ internal fun rememberKeyboardInk(
     val session = remember(scope, sessionKey, language) {
         HandwritingInputSession(scope, { pauseMs },
             recognize = { strokes ->
-                recognizeForLanguage(
+                val raw = recognizeForLanguage(
                     context, activeLang, strokes, pauseMs, mutex,
                     previous = if (activeLang == InputLanguage.CHINESE) tail() else null,
                     chineseRecognizer = chineseRecognizer,
                 )
+                filterConservativeKeyboardSegments(strokes, raw, minSingleStrokeSpanPx)
             },
             onNewCharacter = {
                 // 落笔就先把模型加载上（键盘收起后会卸载），同手写板（11-23）。
@@ -262,8 +310,9 @@ internal fun rememberKeyboardInk(
                 newCharacter()
             },
             onRecognition = { result(it) }, onKey = { key(it) },
+            deleteDropsStroke = { true },
             recognizeEarly = { early && activeLang != InputLanguage.ENGLISH }, onPreview = { preview(it) },
-            guard = HandwritingTouchGuard { android.os.SystemClock.uptimeMillis() })
+            guard = HandwritingTouchGuard(blockDelete = false) { android.os.SystemClock.uptimeMillis() })
     }
     androidx.compose.runtime.DisposableEffect(session) {
         onDispose {

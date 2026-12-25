@@ -106,6 +106,8 @@ internal class StylusFieldInk(
         fun replaceJustCommitted(expectedText: String, replacement: String): Boolean = false
         fun finish()
         fun finishConnectionless(text: CharSequence) { finish() }
+        /** 屏幕坐标是否落在当前可见的软键盘/工具栏区域内：若落点在键盘或工具栏上，立即结束输入框直写，绝不当成笔迹。 */
+        fun isPointOnKeyboard(rawX: Float, rawY: Float): Boolean = false
     }
 
     private sealed interface PendingResolution {
@@ -477,6 +479,17 @@ internal class StylusFieldInk(
             isActive = { activeStylusSession },
             currentInk = { view },
             shouldSkipFallback = { ev -> correctionBar?.containsWindowEvent(ev) == true },
+            onTouchOutsideEditor = { ev ->
+                if (ev.actionMasked == MotionEvent.ACTION_DOWN &&
+                    view?.isInStroke() != true &&
+                    host.isPointOnKeyboard(ev.rawX, ev.rawY)
+                ) {
+                    finishActiveSession()
+                    true
+                } else {
+                    false
+                }
+            },
         )
         wrappedWindow = window
     }
@@ -563,6 +576,7 @@ internal class StylusWindowCallback(
     private val isActive: () -> Boolean,
     private val currentInk: () -> StylusInkView?,
     private val shouldSkipFallback: (MotionEvent) -> Boolean,
+    private val onTouchOutsideEditor: (MotionEvent) -> Boolean = { false },
 ) : Window.Callback by wrapped {
 
     override fun dispatchTouchEvent(event: MotionEvent?): Boolean {
@@ -574,6 +588,9 @@ internal class StylusWindowCallback(
             (ink.isInStroke() && event.actionMasked == MotionEvent.ACTION_CANCEL)
         if (!isStylus) {
             return wrapped.dispatchTouchEvent(event)
+        }
+        if (onTouchOutsideEditor(event)) {
+            return false
         }
         ink.clearDispatchMarker()
         if (ink.width > 0 && ink.height > 0) {
