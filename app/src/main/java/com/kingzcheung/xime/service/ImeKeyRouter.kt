@@ -1498,7 +1498,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     private fun prepareGlideAlternatives(code: String, alternatives: List<String>,
         contact: com.kingzcheung.xime.glide.GlideEndpoints?) {
         val holder = service.candidateTransform.glideAlternatives
-        val codes = alternatives.filter { it.isNotEmpty() && it != code }.distinct().take(GlideAlternatives.MAX)
+        val cap = if (alternatives.size > GlideAlternatives.MAX) GlideAlternatives.LOW_CONFIDENCE_MAX else GlideAlternatives.MAX
+        val codes = alternatives.filter { it.isNotEmpty() && it != code }.distinct().take(cap)
         if (codes.isEmpty()) { holder.clear(); return }
         val schema = service.uiState.value.currentSchemaId
         val session = service.uiState.value.inputSessionId

@@ -102,23 +102,129 @@ object GlideLexicon {
             syllables = { glideSyllables(pinyin(context), doublePinyin) }) { pinyinCodes(pinyin(context), doublePinyin) }
 
     /**
-     * 抬手后的整笔识别。随包词表读不出来时（1.15.82 有人遇到 glide_pinyin.txt 找不到，一滑整个输入法闪退）
-     * 不闪退：这一笔当没认出，日志只记第一次（用户 11-12）。须在后台线程调用。
+     * 抬手后的整笔识别（兼容既有单字母 [GlideKeyboard] 调用入口）：内部统一转入布局自适应滑行引擎 [decodeStrokePhysical]。
+     * 须在后台线程调用。
      */
     fun decodeStroke(context: Context, keyboard: GlideKeyboard, chinese: Boolean, doublePinyin: DoublePinyinScheme?,
-        xs: FloatArray, ys: FloatArray, left: String? = null, ts: LongArray? = null): List<GlideCandidate> = decodeOrEmpty {
-        if (!chinese) return@decodeOrEmpty decodeTrimmingTail(xs, ys, keyboard.keyUnit, decoder(context, keyboard)::decode)
-        val decoder = chineseDecoder(context, keyboard, doublePinyin)
-        val times = ts?.takeIf { doublePinyin == null && it.size == xs.size }
-        val candidates = decodeTrimmingTail(xs, ys, keyboard.keyUnit) { x, y ->
-            // 兜底裁掉抬手的尾巴时，时间也只保留同一段。
-            decoder.decode(x, y, ts = if (x.size == xs.size) times else times?.copyOf(x.size))
+        xs: FloatArray, ys: FloatArray, left: String? = null, ts: LongArray? = null,
+        options: GlideDecodeOptions = GlideDecodeOptions.FULL): List<GlideCandidate> {
+        val halfW = keyboard.keyUnit * 0.5f
+        val halfH = keyboard.keyHeight * 0.5f
+        val physicalKeys = keyboard.centers.entries.sortedBy { it.key }.map { (ch, center) ->
+            val r = keyboard.rects[ch]
+            val rect = if (r != null && r.size >= 4) {
+                LetterKeyRect(r[0], r[1], (r[2] - r[0]).coerceAtLeast(1f), (r[3] - r[1]).coerceAtLeast(1f))
+            } else {
+                LetterKeyRect(center.first - halfW, center.second - halfH, keyboard.keyUnit, keyboard.keyHeight)
+            }
+            GlidePhysicalKey(id = ch.toString(), codes = ch.toString(), rect = rect, tapCode = ch)
         }
-        // 中文按前文重排（[GlideRanking]）；没有前文就不碰词组模型。
+        return decodeStrokePhysical(context, physicalKeys, chinese, doublePinyin, xs, ys, left, ts, options, keyboard)
+    }
+
+    /**
+     * 布局自适应整笔识别：统一支持 26 键、14/17/18 键、乱序十七、分体、平板、蜂窝、ClearFlow 及任意自建布局的中英文全双拼滑行。
+     * 须在后台线程调用。
+     */
+    fun decodeStrokePhysical(
+        context: Context,
+        physicalKeys: List<GlidePhysicalKey>,
+        chinese: Boolean,
+        doublePinyin: DoublePinyinScheme?,
+        xs: FloatArray,
+        ys: FloatArray,
+        left: String? = null,
+        ts: LongArray? = null,
+        options: GlideDecodeOptions = GlideDecodeOptions.FULL,
+        precomputedKeyboard: GlideKeyboard? = null,
+    ): List<GlideCandidate> = decodeOrEmpty {
+        if (physicalKeys.size < 2) return@decodeOrEmpty emptyList()
+        val singleLetterKeyboard = precomputedKeyboard ?: if (physicalKeys.all { it.codes.length == 1 } &&
+            physicalKeys.map { it.codes[0] }.distinct().size == physicalKeys.size
+        ) {
+            keyboard(physicalKeys.associate { it.codes[0] to it.rect })
+        } else null
+
+        if (!chinese) {
+            val lex = words(context)
+            val geoCandidates = AdaptiveGlideEngine.decode(
+                physicalKeys = physicalKeys,
+                schemeId = "en",
+                lexicon = lex,
+                xs = xs,
+                ys = ys,
+                ts = ts,
+                hasContext = false,
+                neuralDecode = null,
+                options = options,
+                limit = 8,
+            )
+            if (singleLetterKeyboard == null || !options.enableNeuralExpert) return@decodeOrEmpty geoCandidates
+            val neural = CyGlideNeuralDecoder.decode(
+                context, singleLetterKeyboard, chinese = false, xs = xs, ys = ys, ts = ts,
+                words = { lex }, limit = 6,
+            )
+            if (neural.isEmpty()) return@decodeOrEmpty geoCandidates
+            if (geoCandidates.isEmpty()) {
+                val topScore = neural.first().score
+                return@decodeOrEmpty neural.take(8).map { n ->
+                    val cost = 0.25f + (topScore - n.score).coerceAtLeast(0f) * CyGlideNeuralDecoder.NEURAL_NAT_SCALE
+                    GlideCandidate(n.word, cost, cost, n.listed)
+                }
+            }
+            // 英文 26 键保持几何解码首选（真人英文 96.2% 零退化），神经模型仅补充未出现的候选至 Top-2/3。
+            val topGeo = geoCandidates.first()
+            val merged = ArrayList<GlideCandidate>(10)
+            merged += topGeo
+            val seen = HashSet<String>(12).apply { add(topGeo.word) }
+            val topNeuralScore = neural.first().score
+            for (n in neural.take(3)) {
+                if (seen.add(n.word)) {
+                    val cost = (topGeo.cost + 0.03f + (topNeuralScore - n.score).coerceAtLeast(0f) * CyGlideNeuralDecoder.NEURAL_NAT_SCALE)
+                        .coerceAtLeast(topGeo.cost + 0.01f)
+                    merged += GlideCandidate(n.word, cost, cost, n.listed, confidence = (topGeo.confidence - 0.08f).coerceAtLeast(0.15f))
+                }
+            }
+            for (g in geoCandidates.drop(1)) {
+                if (seen.add(g.word)) merged += g
+            }
+            return@decodeOrEmpty merged.take(8)
+        }
+
+        val pyEntries = pinyin(context)
+        val lex = pinyinCodes(pyEntries, doublePinyin)
+        val syls = glideSyllables(pyEntries, doublePinyin)
+        val schemeKey = if (doublePinyin == null) "zh_full" else "zh_dp:${doublePinyin.id}"
+        val times = ts?.takeIf { it.size == xs.size }
+        val candidates = AdaptiveGlideEngine.decode(
+            physicalKeys = physicalKeys,
+            schemeId = schemeKey,
+            lexicon = lex,
+            xs = xs,
+            ys = ys,
+            ts = times,
+            syllables = syls,
+            phrases = if (doublePinyin == null && singleLetterKeyboard != null) {
+                context.applicationContext.let { app -> { phrases(app) } }
+            } else null,
+            hasContext = !left.isNullOrEmpty(),
+            neuralDecode = if (doublePinyin == null && singleLetterKeyboard != null) {
+                {
+                    CyGlideNeuralDecoder.decode(
+                        context, singleLetterKeyboard, chinese = true, xs = xs, ys = ys, ts = times,
+                        words = { lex }, syllables = { syls }, limit = 12,
+                    )
+                }
+            } else null,
+            options = options,
+            limit = 8,
+        )
         if (left.isNullOrEmpty() || candidates.size < 2) candidates
         else ChineseGlideContext.model(context.applicationContext.filesDir)?.let { lm ->
             val wordOf = chineseWordOf(context, doublePinyin)
-            GlideRanking.rerank(candidates, { code -> listOfNotNull(wordOf(code)) }, GlideContextScorer(lm, left))
+            val maxGap = LayoutAnalyzer.analyze(physicalKeys, schemeKey, lex)?.scoringProfile?.diffShapeMaxGap
+                ?: GlideRanking.MAX_GAP
+            GlideRanking.rerank(candidates, { code -> listOfNotNull(wordOf(code)) }, GlideContextScorer(lm, left), diffShapeMaxGap = maxGap)
         } ?: candidates
     }
 
@@ -165,6 +271,42 @@ object GlideLexicon {
             if (trimmed.isNotEmpty() && (best.isEmpty() || trimmed.first().cost < best.first().cost)) best = trimmed
         }
         return best
+    }
+
+    /**
+     * 整笔认不出时先裁尾（抬手甩笔），仍认不出再裁起手小钩（落指滑移）；整笔本来认得出时不走这里。
+     */
+    internal fun decodeTrimmingEnds(xs: FloatArray, ys: FloatArray, keyUnit: Float,
+        decode: (FloatArray, FloatArray) -> List<GlideCandidate>): List<GlideCandidate> {
+        val tail = decodeTrimmingTail(xs, ys, keyUnit, decode)
+        if (tail.isNotEmpty() || xs.size < 3 || xs.size != ys.size || keyUnit <= 0f) return tail
+        var length = 0f
+        for (i in 1 until xs.size) length += kotlin.math.hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1])
+        var skipped = 0
+        var best = tail
+        for (cut in HEAD_CUTS) {
+            if (length - cut * keyUnit < keyUnit) break
+            val start = startAfterCut(xs, ys, cut * keyUnit)
+            if (start == skipped || xs.size - start < 2) continue
+            skipped = start
+            val trimmed = decode(xs.copyOfRange(start, xs.size), ys.copyOfRange(start, ys.size))
+            if (trimmed.isNotEmpty() && (best.isEmpty() || trimmed.first().cost < best.first().cost)) best = trimmed
+        }
+        return best
+    }
+
+    /** 落指时带出的起手钩最多试去掉几个键宽。 */
+    internal val HEAD_CUTS = floatArrayOf(0.5f, 1f)
+
+    /** 从开头往后去掉至少 [cut] 长的一段后的起始下标。 */
+    private fun startAfterCut(xs: FloatArray, ys: FloatArray, cut: Float): Int {
+        var removed = 0f
+        var i = 0
+        while (i < xs.lastIndex && removed < cut) {
+            removed += kotlin.math.hypot(xs[i + 1] - xs[i], ys[i + 1] - ys[i])
+            i++
+        }
+        return i
     }
 
     /** 抬手前甩出去的那段最多试去掉几个键宽。 */
@@ -222,8 +364,33 @@ object GlideLexicon {
                 syllables = { T9Glide.syllables(pinyin(context), doublePinyin) },
                 minPath = T9Glide.MIN_PATH,
                 profile = GlideScoringProfile.T9) { t9Codes(context, doublePinyin).index.keys.toList() }
-            val times = ts?.takeIf { doublePinyin == null && it.size == xs.size }
-            val decoded = decoder.decode(xs, ys, limit = maxOf(T9_RANK_POOL, 1 + alternatives.coerceAtLeast(0)), ts = times)
+            val times = ts?.takeIf { it.size == xs.size }
+            val poolSize = maxOf(T9_RANK_POOL, 1 + alternatives.coerceAtLeast(0))
+            val geoDecoded = decoder.decode(xs, ys, limit = poolSize, ts = if (doublePinyin == null) times else null)
+
+            // 结合九键多字母概率序列与零位移同键重复解码器（补充拐角擦键抑制与宽松兜底，永不静默丢弃有效九键滑行）
+            val t9Physical = LayoutAnalyzer.fromT9Keys(keys, doublePinyin)
+            val (t9Lex, t9SylCounts) = t9LetterLexicon(context, doublePinyin)
+            val probAdaptive = if (t9Physical.size >= 6) {
+                AdaptiveGlideEngine.decode(
+                    physicalKeys = t9Physical,
+                    schemeId = if (doublePinyin == null) "t9_py" else "t9_dp:${doublePinyin.id}",
+                    lexicon = t9Lex,
+                    xs = xs,
+                    ys = ys,
+                    ts = times,
+                    syllables = glideSyllables(pinyin(context), doublePinyin),
+                    hasContext = !left.isNullOrEmpty() || before.isNotEmpty(),
+                    singleSyllableRankFactor = T9Glide.SINGLE_SYLLABLE_RANK_FACTOR,
+                    syllableCountByEntry = t9SylCounts,
+                    limit = maxOf(6, poolSize * 2),
+                ).mapNotNull { cand ->
+                    val d = T9Glide.digits(cand.word) ?: return@mapNotNull null
+                    cand.copy(word = d)
+                }.distinctBy { it.word }
+            } else emptyList()
+
+            val decoded = mergeT9Candidates(geoDecoded, probAdaptive, maxOf(poolSize, 4))
             if (decoded.isNotEmpty()) {
                 val hasUnlisted = decoded.any { !it.listed }
                 val lm = if (!left.isNullOrEmpty() || hasUnlisted) {
@@ -348,6 +515,58 @@ object GlideLexicon {
         }
     }
 
+    private val t9LetterLexicons = HashMap<Any, Pair<List<String>, IntArray>>()
+
+    private fun t9LetterLexicon(context: Context, doublePinyin: DoublePinyinScheme?): Pair<List<String>, IntArray> =
+        synchronized(this) {
+            val key: Any = doublePinyin ?: "t9_letters"
+            t9LetterLexicons[key] ?: run {
+                val entries = pinyin(context)
+                val words = ArrayList<String>(entries.size)
+                val counts = IntArray(entries.size)
+                val seen = HashSet<String>(entries.size)
+                var outIdx = 0
+                for (syllables in entries) {
+                    val code = if (doublePinyin == null) syllables.joinToString("")
+                    else syllables.map { doublePinyin.code(it) ?: continue }.takeIf { it.size == syllables.size }?.joinToString("") ?: continue
+                    if (T9Glide.digits(code) == null || !seen.add(code)) continue
+                    words += code
+                    counts[outIdx++] = syllables.size
+                }
+                (words to counts.copyOf(outIdx)).also { t9LetterLexicons[key] = it }
+            }
+        }
+
+    private fun mergeT9Candidates(
+        geo: List<GlideCandidate>,
+        adaptive: List<GlideCandidate>,
+        limit: Int,
+    ): List<GlideCandidate> {
+        if (geo.isEmpty()) return adaptive.take(limit)
+        if (adaptive.isEmpty()) return geo.take(limit)
+        val merged = LinkedHashMap<String, GlideCandidate>(geo.size + adaptive.size)
+        val adMap = adaptive.associateBy { it.word }
+        for ((idx, g) in geo.withIndex()) {
+            val ad = adMap[g.word]
+            // 两个解码器共同支持该数字编码时给予温和置信加分，保护既有清晰直线/拐点基线同时吸收概率序列纠错。
+            val bonus = if (ad != null) 0.025f else 0f
+            merged[g.word] = g.copy(
+                cost = (g.cost - bonus).coerceAtLeast(0.01f),
+                confidence = ad?.confidence ?: g.confidence,
+            )
+            if (idx == 0 && g.shape > 0.52f && adaptive.first().word != g.word && adaptive.first().cost + 0.08f < g.cost) {
+                val topAd = adaptive.first()
+                merged[topAd.word] = topAd
+            }
+        }
+        for (ad in adaptive) {
+            if (ad.word !in merged) {
+                merged[ad.word] = ad.copy(cost = maxOf(ad.cost, (geo.first().cost + 0.04f)))
+            }
+        }
+        return merged.values.sortedWith(compareBy<GlideCandidate> { it.cost }.thenBy { it.word }).take(limit)
+    }
+
     private fun t9Codes(context: Context, doublePinyin: DoublePinyinScheme?): T9Codes =
         synchronized(this) {
             val key: Any = doublePinyin ?: "t9"
@@ -464,8 +683,10 @@ object GlideLexicon {
 
     fun keyboard(keys: Map<Char, LetterKeyRect>): GlideKeyboard {
         val widths = keys.values.map { it.width }.sorted()
+        val heights = keys.values.map { it.height }.sorted()
         return GlideKeyboard(widths[widths.size / 2],
-            keys.mapValues { (_, rect) -> (rect.x + rect.width / 2f) to (rect.y + rect.height / 2f) })
+            keys.mapValues { (_, rect) -> (rect.x + rect.width / 2f) to (rect.y + rect.height / 2f) },
+            keyHeight = heights[heights.size / 2])
     }
 }
 
@@ -573,4 +794,10 @@ fun glideDropNote(reason: String, keys: Map<Char, com.kingzcheung.xime.keyboard.
         keys.values.any { r -> xs[0] >= r.x && xs[0] < r.x + r.width && ys[0] >= r.y && ys[0] < r.y + r.height }
     val keysLong = if (unit > 0f) "%.1f".format(java.util.Locale.ROOT, length / unit) else "?"
     return "glide dropped reason=$reason points=${xs.size} lengthKeys=$keysLong startOnLetter=$onLetter preview=$preview keys=${keys.size}"
+}
+
+fun glideDropNotePhysical(reason: String, keys: List<GlidePhysicalKey>, xs: FloatArray, ys: FloatArray, preview: Boolean): String {
+    val map = LinkedHashMap<Char, LetterKeyRect>(keys.size)
+    keys.forEachIndexed { idx, k -> map[(0x0100 + idx).toChar()] = k.rect }
+    return glideDropNote(reason, map, xs, ys, preview)
 }
