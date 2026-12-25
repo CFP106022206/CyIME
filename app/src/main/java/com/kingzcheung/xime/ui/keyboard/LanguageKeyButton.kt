@@ -369,9 +369,12 @@ fun LanguageKeyButton(
                 }
             }
     ) {
+        val globeVector = com.kingzcheung.xime.ui.theme.ThemeIcons.globe(
+            com.kingzcheung.xime.ui.theme.currentThemeLook()?.iconStyle
+        ) ?: Icons.Default.Language
         SwipeableKeyButton(
             text = languageLabel ?: "语言切换",
-            icon = if (languageLabel == null) rememberVectorPainter(Icons.Default.Language) else null, onClick = onClick,
+            icon = if (languageLabel == null) rememberVectorPainter(globeVector) else null, onClick = onClick,
             backgroundColor = backgroundColor,
             textColor = if (icon != null) iconColor else textColor,
             modifier = Modifier.fillMaxSize().testTag("language-key-control"), layoutMode = ButtonLayout.STANDARD,

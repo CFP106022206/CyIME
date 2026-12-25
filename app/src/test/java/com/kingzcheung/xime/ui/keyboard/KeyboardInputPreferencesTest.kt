@@ -158,6 +158,17 @@ class KeyboardInputPreferencesTest {
         assertTrue(KeyboardInputPreferences.CORNER_HINT_OPACITY_KEY in KeyboardInputPreferences.watchedKeys)
     }
 
+    @Test fun `corner hint scale defaults to 100 percent, persists and is bounded`() {
+        assertEquals(1f, KeyboardInputPreferences().cornerHintScale, 0f)
+        assertEquals(1f, KeyboardInputPreferences.read(context).cornerHintScale, 0f)
+        KeyboardInputPreferences.read(context).withCornerHintScale(1.30f).save(context)
+        assertEquals(1.30f, KeyboardInputPreferences.read(context).cornerHintScale, 0.001f)
+        assertEquals(0.75f, normalizeCornerHintScale(0.1f), 0f)
+        assertEquals(1.5f, normalizeCornerHintScale(3f), 0f)
+        assertEquals(1f, normalizeCornerHintScale(Float.NaN), 0f)
+        assertTrue(KeyboardInputPreferences.CORNER_HINT_SCALE_KEY in KeyboardInputPreferences.watchedKeys)
+    }
+
     @Test fun `space layout name fades by default and can be turned back to always shown`() {
         // 他 12-13：群友嫌空格上「中文26键」多余，默认换布局时写一下再淡掉；关掉回到一直显示。
         assertTrue(KeyboardInputPreferences().spaceNameFade)

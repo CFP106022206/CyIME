@@ -106,6 +106,8 @@ private fun ThemeSettingsPage(
     val schemeId = if (imageOn) com.kingzcheung.xime.ui.theme.CustomImageTheme.baseFor(context, uiState.colorTheme)
         else com.kingzcheung.xime.ui.theme.KeyboardThemes.getThemeById(uiState.colorTheme).id
     val schemes = uiState.colorThemes.filter { it.id != com.kingzcheung.xime.ui.theme.CustomImageTheme.ID }
+    val colorSchemes = schemes.filter { it.look == null }
+    val designThemes = schemes.filter { it.look != null }
     fun applyScheme(theme: KeyboardColorScheme) {
         if (imageOn && com.kingzcheung.xime.ui.theme.CustomImageTheme.canUnderlay(theme)) {
             com.kingzcheung.xime.ui.theme.CustomImageTheme.setBase(context, theme.id)
@@ -189,7 +191,7 @@ private fun ThemeSettingsPage(
                     // 12-15 扁平主题和玻璃二选一：选着扁平主题时这一行停用，存的选择不动，换回别的主题照旧。
                     val themeAllowsGlass = FrostedGlassPreferences.themeAllowsGlass(context, uiState.colorTheme)
                     SettingsChoiceRow("玻璃效果", when {
-                        !themeAllowsGlass -> "扁平主题不用玻璃，换别的主题后恢复"
+                        !themeAllowsGlass -> "设计主题自带材质外观，换配色方案后恢复"
                         material == 0 -> "键盘不透明"
                         uiState.colorTheme == com.kingzcheung.xime.ui.theme.CustomImageTheme.ID ->
                             "背景是我的图片：图保持清楚，只有按键半透明"
@@ -249,7 +251,7 @@ private fun ThemeSettingsPage(
                 )
             }
             
-            schemes.chunked(3).forEach { rowThemes ->
+            colorSchemes.chunked(3).forEach { rowThemes ->
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -274,6 +276,53 @@ private fun ThemeSettingsPage(
                 
                 item {
                     Spacer(modifier = Modifier.height(1.dp))
+                }
+            }
+
+            if (designThemes.isNotEmpty()) {
+                item {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "设计主题",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.settingsSearchAnchor("设计主题", bleed = 6.dp, bleedVertical = 4.dp)
+                            .fillMaxWidth().padding(bottom = 6.dp)
+                    )
+                    Text(
+                        text = "自带独立字体、键帽造型与图标风格。点击可预览。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    )
+                }
+
+                designThemes.chunked(3).forEach { rowThemes ->
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowThemes.forEach { theme ->
+                                KeyboardThemeCard(
+                                    theme = theme,
+                                    glass = glass,
+                                    isSelected = schemeId == theme.id,
+                                    onClick = {
+                                        previewTheme = theme
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            repeat(3 - rowThemes.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+
+                    item {
+                        Spacer(modifier = Modifier.height(1.dp))
+                    }
                 }
             }
             

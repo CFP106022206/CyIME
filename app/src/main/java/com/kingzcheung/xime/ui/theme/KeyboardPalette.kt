@@ -32,7 +32,7 @@ fun resolveKeyboardPalette(themeId: String, dark: Boolean): KeyboardPalette {
         accent = KeyboardThemes.getAccentColor(themeId, dark),
         function = resolvedSpecialKeyColor(KeyboardThemes.getRenderingScheme(themeId), dark,
             (if (dark) legacy.specialKeyBgColorDark else legacy.specialKeyBgColor)?.let(::color)),
-        functionText = if (dark) Color.White else KeyboardThemes.getSpecialKeyTextColor(themeId, false),
+        functionText = KeyboardThemes.getSpecialKeyTextColor(themeId, dark),
         enter = KeyboardThemes.getEnterKeyColor(themeId, dark),
         candidateText = KeyboardThemes.getCandidateTextColorOverride(themeId, dark)
             ?: color(if (dark) legacy.candidateTextColorDark else legacy.candidateTextColor),
@@ -44,7 +44,7 @@ fun resolveKeyboardPalette(themeId: String, dark: Boolean): KeyboardPalette {
 
 private fun visibleBackground(config: com.kingzcheung.xime.settings.BackgroundConfig?, dark: Boolean): Color? =
     when (config?.type) {
-        "solid" -> resolveSolidColor(config, dark)
+        "solid", "radial_glow" -> resolveSolidColor(config, dark)
         "gradient" -> (if (dark) config.colorsDark ?: config.colors else config.colors)?.takeIf { it.isNotEmpty() }
             ?.map { Color(0xFF000000 or it) }
             ?.let { stops -> Color(stops.map { it.red }.average().toFloat(), stops.map { it.green }.average().toFloat(),
@@ -176,12 +176,6 @@ object TransparentGlassTheme {
 
     /** iOS 浅色功能键本身已是冷岩灰（#AEB4BF），白色玻璃下不再叠乘 1.5 倍加深；不影响其他主题。 */
     internal fun isLightFunctionKey(color: Color): Boolean = color == functionLight
-
-    private val background by lazy { create().keyboardBackground }
-
-    /** 这张背景就是「iOS 渐变」自带的渐变（用户改过颜色的不算）。 */
-    fun isItsBackground(config: com.kingzcheung.xime.settings.BackgroundConfig?): Boolean =
-        config != null && config.type == "gradient" && config == background
 
     fun create() = PureBlackTheme.create().copy(
         id = ID, name = "iOS 渐变",
