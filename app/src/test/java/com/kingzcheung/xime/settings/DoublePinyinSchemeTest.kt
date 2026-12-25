@@ -253,7 +253,8 @@ class DoublePinyinSchemeTest {
         val merged = custom.layoutSchema(text, layout, "二十键", listOf("q", "we", "r"))
         assertFalse(merged.contains(DoublePinyinScheme.PAUSE_PREFIX) ||
             merged.contains("cyime_pause_correction") || merged.contains("max_keys"))
-        assertTrue(merged.contains("\ncyime_omission_schema: \"\"\n"))
+        // 不补查，停一下照样整理整句：补查方案是空名（12-25）。
+        assertEquals(1, Regex("(?m)^cyime_omission_schema: \"\"$").findAll(merged).count())
         assertTrue(merged.contains("  dependencies:\n    - melt_eng\n"))
     }
 

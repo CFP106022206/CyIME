@@ -139,8 +139,10 @@ class SchemaFeatureAuditMatrixTest {
             dpYaml.contains("  prism: ${mergedLayout.englishSchemaId}"))
 
         // Pause refine gate allows custom merged full & double pinyin
-        assertTrue(pauseRefines(false, InputScheme.PINYIN, TapCode.LOWERCASE_LETTER))
-        assertTrue(pauseRefines(false, InputScheme.DOUBLE_PINYIN, TapCode.LOWERCASE_LETTER))
+        val customMergedTraits = LayoutTraits(mergedLayout.id, letterKeys = true, mergedKeys = true,
+            oneKeyPerLetter = false, tap = TapCode.LOWERCASE_LETTER, slideOutLetters = true)
+        assertTrue(pauseRefines(false, InputScheme.PINYIN, customMergedTraits))
+        assertTrue(pauseRefines(false, InputScheme.DOUBLE_PINYIN, customMergedTraits))
     }
 
     @Test fun f7_wubiTraditionalSchemasUseStarDateTranslatorAndUniquifier() {

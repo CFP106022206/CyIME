@@ -22,26 +22,10 @@ import kotlinx.coroutines.withContext
 internal const val FULL_SHAPE_ASCII_OPTION = "cyime_full_shape_ascii"
 
 /**
- * 字母键盘停一下后要不要让引擎补查一遍。26 键全拼补漏键和打反两种，各跟自己的开关（关掉时方案补丁已让引擎不查）；
- * 双拼补少打一个键、同一个键多按一下、两个键打反，后两种和设置页一样要先开着邻键纠错。
- */
-internal fun pauseLookupWanted(
-    doublePinyin: Boolean, neighbor: Boolean, typo: (com.kingzcheung.xime.settings.SpellingPatches.Typo) -> Boolean,
-): Boolean {
-    val omission = typo(com.kingzcheung.xime.settings.SpellingPatches.Typo.OMISSION)
-    val swap = typo(com.kingzcheung.xime.settings.SpellingPatches.Typo.TRANSPOSITION)
-    return if (!doublePinyin) omission || swap
-        else omission || (neighbor && (swap || typo(com.kingzcheung.xime.settings.SpellingPatches.Typo.EXTRA)))
-}
-
-/**
- * 停顿纠错查的输入：26 键只有小写字母；14 键只有合并键的大写代表字母（QETUOADGJZCB）和 l、m。
- * 14 键里选过拼音后出现的单个精确字母（小写 a、s 等）纠错索引不认，这时不查。
- */
-/**
- * 停一下以后要不要整理：补漏键、打反做了的布局（[com.kingzcheung.xime.settings.LayoutFeature.PAUSE_CORRECTION]），加上 14 键双拼。
- * 14 键双拼的补查还没做，可整句重排、两个模型一起拼、单打一个词看前文、他/她/它跟着走也都在这一步里，以前跟着一起不做，
- * 方案 t9 段里的整句重排从来没用上（2026-12-25）。它的方案把补查方案写成空名，引擎只整理、不补查。
+ * 停一下以后要不要整理：补漏键、打反做了的布局（[com.kingzcheung.xime.settings.LayoutFeature.PAUSE_CORRECTION]），加上合并键布局
+ * （14 键双拼、自建的 18 键 20 键）。合并键的补查还没做，可整句重排、两个模型一起拼、单打一个词看前文、他/她/它跟着走也都在这一步里，
+ * 以前跟着一起不做，方案 t9 段里的整句重排从来没用上（2026-12-25）。这些方案把补查方案写成空名，引擎只整理、不补查。
+ * 内置 17/18 键和导入的合并键布局用的是别的方案，没有整句模型，仍不整理。
  */
 /**
  * 停一下以后要不要整理（整句重排、第二模型、双模型搜索、单词前文、他/她/它，及已开启布局的停顿纠错补查）：
@@ -49,21 +33,22 @@ internal fun pauseLookupWanted(
  * 没做停顿纠错的布局由引擎侧按自身配置只跑整句重排、不查纠错索引（F1/F3）。
  */
 internal fun pauseRefines(lookups: Boolean, scheme: com.kingzcheung.xime.settings.InputScheme,
-                          tap: com.kingzcheung.xime.settings.TapCode): Boolean =
-    lookups || ((tap == com.kingzcheung.xime.settings.TapCode.LOWERCASE_LETTER ||
-        tap == com.kingzcheung.xime.settings.TapCode.MERGED_CAPITAL) &&
-        (scheme == com.kingzcheung.xime.settings.InputScheme.PINYIN ||
-            scheme == com.kingzcheung.xime.settings.InputScheme.DOUBLE_PINYIN))
+                          traits: com.kingzcheung.xime.settings.LayoutTraits): Boolean =
+    lookups || when (traits.tap) {
+        com.kingzcheung.xime.settings.TapCode.MERGED_CAPITAL -> scheme == com.kingzcheung.xime.settings.InputScheme.DOUBLE_PINYIN
+        // 自建布局的方案由 26 键方案生成（CustomKeyboardLayout.schema、DoublePinyinScheme.layoutSchema）。
+        com.kingzcheung.xime.settings.TapCode.LOWERCASE_LETTER -> traits.mergedKeys && traits.slideOutLetters &&
+            (scheme == com.kingzcheung.xime.settings.InputScheme.PINYIN || scheme == com.kingzcheung.xime.settings.InputScheme.DOUBLE_PINYIN)
+        else -> false
+    }
 
 /**
- * 停顿整理接受的输入字符：
- * - 14 键合并键（[merged14] = true）：接受合并键代表大写字母 `QETUOADGJZCB`、单字母 `l`/`m` 以及侧滑/长按产生的精确小写 `a-z`（F2）；
- * - 其他 26 键/自建合并键：接受小写 `a-z`、手动分词符 `'`，以及分号韵母双拼（微软/搜狗/紫光）中的 `;`（F2）；
- * - 数字、纯英文大写（如 `N1`/`DNA`）与其他标点不进入中文停顿重排。
+ * 停一下能整理的输入：26 键是小写字母，14 键是合并键的大写代表字母（QETUOADGJZCB）、l、m 和滑出来的精确字母（小写）。
+ * 微软双拼的 ing 是分号；滑行输入每一笔前面自动补一个 '，手动分词也是它。以前这几样一出现整句就不整理（2026-12-25）；
+ * 漏键、打反仍只在全是字母时查（引擎 candidate_policy.cc 的 BeyondLetters），精确字母 14 键的纠错索引不认，查不出东西。
  */
-internal fun pauseInputLetters(input: String, merged14: Boolean, allowSemicolon: Boolean = false): Boolean =
-    if (merged14) input.all { it in "QETUOADGJZCB" || it in 'a'..'z' || it == '\'' }
-    else input.all { it in 'a'..'z' || it == '\'' || (allowSemicolon && it == ';') }
+internal fun pauseInputLetters(input: String, merged14: Boolean, allowSemicolon: Boolean = true): Boolean =
+    input.all { it in 'a'..'z' || it == '\'' || if (merged14) it in "QETUOADGJZCB" else (allowSemicolon && it == ';') }
 
 /** 方案里也有、但由设置页开关决定的 Rime 开关：不从 user.yaml 恢复，见 [ImeSessionController.applyCandidateOptions]。 */
 private val SETTING_SWITCHES = setOf("traditionalization", "emoji")
@@ -72,6 +57,10 @@ private val SETTING_SWITCHES = setOf("traditionalization", "emoji")
 internal val SIMPLIFIED_DICTIONARY_SCHEMES = setOf(
     InputScheme.PINYIN, InputScheme.DOUBLE_PINYIN, InputScheme.WUBI, InputScheme.WUBI_PINYIN, InputScheme.STROKE,
 )
+
+/** 繁体输出时，光标前的字先转成简体再给整句模型看的方案。注音的声调表是繁体，词库和模型仍是简体。 */
+internal fun readsContextAsSimplified(scheme: InputScheme): Boolean =
+    scheme in SIMPLIFIED_DICTIONARY_SCHEMES || scheme == InputScheme.ZHUYIN
 
 /**
  * 输入会话组合/UI 更新与方案开关。
@@ -131,24 +120,17 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         val ui = service.uiState.value
         val profile = ui.inputProfile
         // 哪些布局停一下后补：26 键全拼/双拼（11-16）、14 键全拼（11-20，输入是大写代表字母 QETUOADGJZCB，l、m 单独）、
-        // 乱序十七这类每键一个字母的合并键盘。由 LayoutFeatures 按布局能力定，没做的（合并键双拼、自建合并键等）在那里登记。
-        val doublePinyin = profile.scheme == com.kingzcheung.xime.settings.InputScheme.DOUBLE_PINYIN
+        // 乱序十七这类每键一个字母的合并键盘。由 LayoutFeatures 按布局能力定；没做的合并键双拼、自建合并键只整理（见 pauseRefines）。
         val traits = com.kingzcheung.xime.settings.LayoutTraits.of(profile.layout)
         val capital = traits.tap == com.kingzcheung.xime.settings.TapCode.MERGED_CAPITAL
-        val merged14 = profile.scheme == com.kingzcheung.xime.settings.InputScheme.PINYIN && capital
-        // 14 键双拼：不补查，停一下只整理（见 pauseRefines）。
-        val merged14Double = doublePinyin && capital
-        val allowSemicolon = doublePinyin &&
-            com.kingzcheung.xime.settings.DoublePinyinSchemes.usesSemicolon(ui.currentSchemaId)
         if (ascii || !service.isChineseMode || !state.isComposing || state.hasPrevPage ||
             profile.language != InputLanguage.CHINESE ||
             !pauseRefines(com.kingzcheung.xime.settings.LayoutFeatures.supports(
-                com.kingzcheung.xime.settings.LayoutFeature.PAUSE_CORRECTION, profile, traits), profile.scheme, traits.tap) ||
+                com.kingzcheung.xime.settings.LayoutFeature.PAUSE_CORRECTION, profile, traits), profile.scheme, traits) ||
             profile.mode != com.kingzcheung.xime.settings.InputMode.KEYBOARD ||
-            state.inputText.length !in 1..80 || !pauseInputLetters(state.inputText, capital, allowSemicolon)) return
-        // 3 个键以内只按前文重挑单/双字词（nativeRefineWords）；4 个键及以上统一进 nativeRefineOmission：
-        // 26 键全拼/双拼、14 键与自建合并键均已接入停顿整句重排（t9_rerank + t9_second + model_sentences_on_pause），
-        // 即使关掉纠错开关也必须照常跑整句重排（C++ 按各纠错选项各自决定是否查纠错索引，F1）。
+            state.inputText.length !in 1..80 || !pauseInputLetters(state.inputText, capital)) return
+        // 三个字母以下只按前面的字重挑一次首选。更长的不管纠错开没开都整理：关掉的那几种引擎自己不查（方案补丁写成空名，双拼、
+        // 14 键看会话选项），整句重排照做。以前 26 键、双拼把停顿后的纠错都关了，整句重排也跟着没了（2026-12-25）。
         val wordsOnly = state.inputText.length < 4
         val waiting = Unrefined(state, ui.inputSessionId, wordsOnly)
         unrefined = waiting
@@ -174,11 +156,13 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             if (unrefined === waiting) unrefined = null
             var elapsedMs = -1L
             var waitedMs = 0L
+            var gaveWay = false
             val changed = withContext(service.keyProcessingDispatcher) {
                 // A04: 若输入队列此时有在途按键/退格/选词事务（含在 withEditor 挂起者），让位不插队篡改候选。
                 if (service.inputCommands.hasPendingCommands) return@withContext false
                 val started = android.os.SystemClock.uptimeMillis()
                 refine(waiting).also {
+                    gaveWay = !waiting.wordsOnly && service.rimeEngine.refinementGaveWay
                     elapsedMs = android.os.SystemClock.uptimeMillis() - started
                     // 算的时候按下的键（含按下就先算的字母）都排在按键队列里等它；展开页读候选不走队列，另看。
                     // 都没有就是人停着在看，谁也没等。
@@ -188,6 +172,13 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 }
             }
             noteRefined(waiting, elapsedMs, changed, waitedMs, forSpace)
+            // 做到一半给按键让了路：这一版仍算没整理。排在那个键前面的空格会接着整理再上屏（[refineForSpace]，它排在这一步
+            // 后面）；那个键没改编码（滑开取消了）的，停一下再来一次。编码变了，[scheduleOmission] 会取消。
+            if (gaveWay && unrefined == null && service.uiState.value.inputSessionId == waiting.session &&
+                service.candidateState.value.engineRevision == state.engineRevision) {
+                unrefined = waiting
+                launchOmission(waiting, omissionPause.delayMs())
+            }
             if (changed && service.uiState.value.inputSessionId == waiting.session &&
                 service.candidateState.value.engineRevision == state.engineRevision) {
                 omissionRevision = state.engineRevision + 1
@@ -202,8 +193,10 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         pauseOf(waiting, forSpace).withinBudget(waiting.state.inputText.length, now)
 
     private fun refine(waiting: Unrefined, awaited: Boolean = false): Boolean =
-        if (waiting.wordsOnly) service.rimeEngine.refineWords(waiting.state.engineRevision)
-        else service.rimeEngine.refineOmission(waiting.state.engineRevision, awaited)
+        (if (waiting.wordsOnly) service.rimeEngine.refineWords(waiting.state.engineRevision)
+        else service.rimeEngine.refineOmission(waiting.state.engineRevision, awaited)).also { changed ->
+            if (changed) service.keyRouter.onRefined(waiting.state.engineRevision)
+        }
 
     /** [waitedMs]：算完时排着的键等了多久（空格那一路是空格从头等到尾），见 [OmissionPause.onRefined]。 */
     private fun noteRefined(waiting: Unrefined, elapsedMs: Long, changed: Boolean, waitedMs: Long = elapsedMs, forSpace: Boolean) {
@@ -965,9 +958,10 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         val traditional = prefs.getBoolean(KeyboardInputPreferences.TRADITIONAL_OUTPUT_KEY, false)
         // 繁体输出时学词、减学习按简体对词条（#698）。只对词库是简体、靠 traditionalization 显示繁体的中文方案：
         // 仓颉、注音码表本身是繁体，日语等其他语言和自定义编码的词库不一定是简体，都不转。
-        service.rimeEngine.learnAsSimplified = traditional &&
-            service.uiState.value.inputProfile.language == com.kingzcheung.xime.settings.InputLanguage.CHINESE &&
-            scheme in SIMPLIFIED_DICTIONARY_SCHEMES
+        val traditionalChinese = traditional &&
+            service.uiState.value.inputProfile.language == com.kingzcheung.xime.settings.InputLanguage.CHINESE
+        service.rimeEngine.learnAsSimplified = traditionalChinese && scheme in SIMPLIFIED_DICTIONARY_SCHEMES
+        service.rimeEngine.readAsSimplified = traditionalChinese && readsContextAsSimplified(scheme)
         // 日语长音键：默认 L 键就是 ー；选了单独的 ー 键时 L 是字母 l。翻译器读选项，显示与退格读同一个值。
         val lLetter = !com.kingzcheung.xime.ui.keyboard.JapaneseLongVowelKey.fromName(
             prefs.getString(KeyboardInputPreferences.JAPANESE_LONG_VOWEL_KEY, null)).lIsLongVowel

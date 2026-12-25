@@ -440,7 +440,9 @@ an<const T9NgramModel> OpenModel(Engine* engine) {
   if (!engine->schema()->config()->GetString("t9/ngram_model", &model) || model.empty()) return nullptr;
   const ResourceType type{"t9_ngram", "", ".lm"};
   the<ResourceResolver> resolver(Service::instance().CreateResourceResolver(type));
-  return T9NgramModel::Open(resolver->ResolvePath(model).string());
+  auto opened = T9NgramModel::Open(resolver->ResolvePath(model).string());
+  if (!opened) opened = T9NgramModel::Open(resolver->ResolvePath(model + "_builtin").string());
+  return opened;
 }
 
 // The mixed sentence the translator made for the engine's current input. The translator hands it to the order filter

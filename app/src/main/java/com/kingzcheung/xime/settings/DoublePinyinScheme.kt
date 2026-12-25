@@ -464,7 +464,6 @@ data class DoublePinyinScheme(
         // 停顿后的纠错和邻键纠错一样不开：合并键上一个键是几个字母，少一个键、两键打反的读法太多；
         // 但保留空哨兵 cyime_omission_schema: "" 并对齐合并键的 sentence_beam / learned_evidence_share，保证停顿整句重排照常执行（F3）。
         text = text.replace(Regex("(?m)^    - ${Regex.escape(PAUSE_PREFIX)}\\S+[ \\t]*\\n"), "")
-            .replace(Regex("(?m)^cyime_omission_schema:.*$"), "cyime_omission_schema: \"\"")
             .replace(Regex("(?m)^cyime_pause_correction:[ \\t]*\\n(?:  .*\\n)*"), "")
             .replace(Regex("(?m)^  sentence_beam: \\d+$"), "  sentence_beam: 16")
             .replace(Regex("(?m)^  learned_evidence_share: [0-9.]+$"), "  learned_evidence_share: 0")
@@ -472,6 +471,7 @@ data class DoublePinyinScheme(
         if (!englishPrism.isNullOrEmpty()) {
             text = CustomKeyboardLayout.rewireLayoutEnglish(text, englishPrism)
         }
+        text = CustomKeyboardLayout.refineOnly(text)
         return "$GENERATED_MARK$layoutVariantId\n$text"
     }
 
@@ -635,6 +635,8 @@ data class DoublePinyinScheme(
                 append("  - schema/schema_id: $variantId\n")
                 append("    schema/name: $name\n")
                 append("    translator/prism: $variantId\n")
+                // 原方案要是 CyIME 自己那份改名来的，带着按每键一个字母编的纠错索引，合并键上不能用（见 CustomKeyboardLayout.refineOnly）。
+                if (groups.any { it.length > 1 }) append("    cyime_omission_schema: \"\"\n    cyime_edit_schema: \"\"\n")
                 if (scheme == InputScheme.DOUBLE_PINYIN) {
                     append("    translator/enable_correction: false\n")
                     append("    translator/preedit_format: []\n")

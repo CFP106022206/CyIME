@@ -320,6 +320,8 @@ class SpellingPatchesTest {
         // 14 键（11-20）：停顿纠错一个索引管三种，开关由会话选项各管各的，关了漏键也不把索引写成空名。
         val k14 = schema + "cyime_omission_schema: cyime_pause_14jian\ncyime_pause_correction:\n  margin: 3.0\n  letters: true\n"
         assertTrue(SpellingPatches.typoParts(k14, emptySet()).all { it.lines.isEmpty() })
+        // 本来就是空名的（合并键布局停一下只整理、不补查）不再写一遍，免得多部署一次。
+        assertTrue(SpellingPatches.typoParts(schema + "cyime_omission_schema: \"\"\n", emptySet()).all { it.lines.isEmpty() })
         // 写出来是合法补丁，Rime 读到的是 false 和空名。
         val custom = SpellingPatches.patch("", lines)!!
         val patch = (SchemaManager.yaml.parseToYamlNode(custom) as YamlMap).entries.entries.single { it.key.content == "patch" }.value as YamlMap
@@ -443,6 +445,21 @@ class SpellingPatchesTest {
         val custom = SpellingPatches.patch("", SpellingPatches.fuzzyLeadLines({ k14 }, nl))!!
         val patch = (SchemaManager.yaml.parseToYamlNode(custom) as YamlMap).entries.entries.single { it.key.content == "patch" }.value as YamlMap
         assertEquals("0", (patch.entries.entries.single { it.key.content == "translator/cyime_fuzzy_lead_margin" }.value as YamlScalar).content)
+    }
+
+    /**
+     * 开着模糊音时告诉引擎是用户开的（12-25）：方案自带的 fuzz/ 规则在引擎里是同一种读法，没写这个键的候选不变。
+     * 关掉时这一行跟着拿掉。
+     */
+    @Test fun fuzzyPinyinTellsTheEngineTheUserTurnedItOn() {
+        assertTrue(SpellingPatches.userFuzzyLines(emptySet()).isEmpty())
+        val on = SpellingPatches.patch("", SpellingPatches.userFuzzyLines(setOf(SpellingPatches.Fuzzy.Z)))!!
+        val patch = (SchemaManager.yaml.parseToYamlNode(on) as YamlMap).entries.entries.single { it.key.content == "patch" }.value as YamlMap
+        assertEquals("true", (patch.entries.entries.single { it.key.content == SpellingPatches.USER_FUZZY }.value as YamlScalar).content)
+        assertFalse(SpellingPatches.patch(on, emptyList())!!.contains(SpellingPatches.USER_FUZZY))
+        // 出厂方案自己不能带着它。
+        for (name in listOf("pinyin_14jian", "t9_pinyin", "double_pinyin_flypy_14jian"))
+            assertFalse(java.io.File("src/main/assets/rime_chinese/$name.schema.yaml").readText().contains("cyime_user_fuzzy"))
     }
 
     /** 默认档就是出厂方案里写的数：改了一边忘了另一边，默认档的人会拿到别的强度。 */

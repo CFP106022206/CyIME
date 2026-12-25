@@ -279,6 +279,7 @@ object SpellingPatches {
                     (if (typos.size == Typo.entries.size) emptyList<Part>() else typoParts(schema(), typos)) +
                     Part(LEAD_BIAS, leadLines(schema, lead)) +
                     Part(FUZZY_LEAD_MARGIN, fuzzyLeadLines(schema, fuzzy)) +
+                    Part(USER_FUZZY, userFuzzyLines(fuzzy)) +
                     Part(SymbolShortcodes.KEY, SymbolShortcodes.lines(schema()))
             } || changed
         }
@@ -288,7 +289,7 @@ object SpellingPatches {
             changed = write(rimeDir, id) { schema ->
                 val fuzzyRules = fuzzyPart(schema, fuzzy)
                 if (fuzzyRules == null && correctionParts.isEmpty()) return@write null
-                listOfNotNull(fuzzyRules) + correctionParts
+                listOfNotNull(fuzzyRules) + Part(USER_FUZZY, userFuzzyLines(fuzzy)) + correctionParts
             } || changed
         }
         // 双拼：拼写规则先按全拼派生模糊音，再换成双拼编码（同雾凇双拼方案注释里的位置），所以两段写在同一个文件里。
@@ -302,6 +303,7 @@ object SpellingPatches {
                 val shortcuts = if (scheme == null || scheme.ownLayout != null || schema().contains("cyime_particle_shortcuts:"))
                     emptyList() else particleLines(scheme, particleRows, abbreviation)
                 listOf(doublePinyinPart(schema, doublePinyinFuzzy, abbreviation, id) ?: return@write null,
+                    Part(USER_FUZZY, userFuzzyLines(doublePinyinFuzzy)),
                     Part("cyime_particle_shortcuts", shortcuts),
                     Part(CORRECTION, if (correction) listOf("\"$CORRECTION\": true") else emptyList()),
                     Part(PREEDIT_FORMAT, if (rawPreedit) rawPreeditLines(preeditFormatOf(schema()).orEmpty()) else emptyList()),
@@ -315,6 +317,7 @@ object SpellingPatches {
         for (id in doublePinyinK14Schemas(context) + doublePinyinLayoutVariants(rimeDir)) {
             changed = write(rimeDir, id) { schema ->
                 listOf(doublePinyinPart(schema, doublePinyinFuzzy, abbreviation, id) ?: return@write null,
+                    Part(USER_FUZZY, userFuzzyLines(doublePinyinFuzzy)),
                     Part(LEAD_BIAS, leadLines(schema, lead)),
                     Part(SymbolShortcodes.KEY, SymbolShortcodes.lines(schema())))
             } || changed
@@ -357,7 +360,7 @@ object SpellingPatches {
 
     /**
      * 关掉的纠错写成补丁：只写方案里本来开着的键（雾凇和由它生成的字母排列、自建布局），14 键等没有这些键的方案不写，
-     * 开着的不写（同以前，不触发重新部署）。停顿后的两个补查方案（漏键、打反）写成空名，引擎就不查。
+     * 开着的不写（同以前，不触发重新部署）。停顿后的两个补查方案（漏键、打反）写成空名，引擎就不查；方案里本来就是空名的（合并键布局）不再写。
      * 14 键（11-20）的停顿纠错一个索引管漏键、多键、打反三种（方案里有 cyime_pause_correction），三个开关由键盘
      * 按会话选项交给引擎各管各的，这里不写空名：否则关了漏键，多键、打反也一起没了。
      */
@@ -370,7 +373,7 @@ object SpellingPatches {
             Triple(DOUBLED, Typo.OMISSION, "false"),
             Triple(OMISSION_SCHEMA, Typo.OMISSION, "\"\""),
         ).map { (key, typo, off) ->
-            val present = Regex("(?m)^\\s*" + Regex.escape(key.substringAfterLast('/')) + ":[ \\t]*\\S").containsMatchIn(schema)
+            val present = Regex("(?m)^\\s*" + Regex.escape(key.substringAfterLast('/')) + ":[ \\t]*(?!\"\")\\S").containsMatchIn(schema)
             val sessionOption = key == OMISSION_SCHEMA && pauseKinds
             Part(key, if (present && typo !in enabled && !sessionOption) listOf("\"$key\": $off") else emptyList())
         }
@@ -405,6 +408,12 @@ object SpellingPatches {
     internal fun fuzzyLeadLines(schema: () -> String, fuzzy: Set<Fuzzy>): List<String> =
         if (fuzzy.isEmpty() || !hasKey(schema(), FUZZY_LEAD_MARGIN)) emptyList() else listOf("\"$FUZZY_LEAD_MARGIN\": 0")
 
+    /**
+     * 告诉引擎模糊音是用户开的：按近音读出的词、整句明显更通时可以排第一（librime-t9/src/fuzzy_rank.h、t9_sentence_rescore.cc）。
+     * 方案自带的 fuzz/ 规则（14 键的容错拼写、合并键布局的拼错写法）在引擎里和模糊音是同一种读法，只看读法分不出来；没写这个键的照旧。
+     */
+    internal fun userFuzzyLines(fuzzy: Set<Fuzzy>): List<String> = if (fuzzy.isEmpty()) emptyList() else listOf("\"$USER_FUZZY\": true")
+
     private fun hasKey(schema: String, key: String): Boolean =
         Regex("(?m)^\\s*" + Regex.escape(key.substringAfterLast('/')) + ":[ \\t]*\\S").containsMatchIn(schema)
 
@@ -413,6 +422,7 @@ object SpellingPatches {
     private const val TAIL_MARGIN = "t9/tail_correction_margin"
     private const val DIGIT_MARGIN = "t9/digit_edit_margin"
     private const val FUZZY_LEAD_MARGIN = "translator/cyime_fuzzy_lead_margin"
+    internal const val USER_FUZZY = "translator/cyime_user_fuzzy"
     private const val TRANSPOSITION = "translator/cyime_transposition_correction"
     private const val EXTRA = "translator/cyime_extra_letter_correction"
     private const val DOUBLED = "translator/cyime_doubled_letter_correction"
