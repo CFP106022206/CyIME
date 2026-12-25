@@ -151,6 +151,8 @@ data class CandidatePageCallbacks(
     val onCandidateSelect: (CandidateEntry) -> Unit,
     val onAssociationSelect: ((Int) -> Unit)? = null,
     val onToggleSingleCharFilter: (() -> Unit)? = null,
+    /** 只留在 fork：九键开着「声」键时左栏底键换成「声」（收起本页、开声调小键盘，见 ForkT9TonePad.kt）；非空时不画「单字」。 */
+    val forkToneKey: (() -> Unit)? = null,
     /** 长按候选删除自造词 */
     val onCandidateLongPress: ((CandidateEntry) -> Unit)? = null,
     /** 左栏拼音候选点选（九键音节切换，index 对应 railPinyinOptions） */
@@ -312,7 +314,7 @@ private fun CandidatePageContent(
                 // 条目 ≤4 均分填满；>4 最多显示 4 条、LazyColumn 滚动（对齐九键左栏）──
                 if (matchKeyboard) {
                     // 九键同音换字时没有可切换的拼音、符号或单字筛选，候选区用满左侧空位。
-                    if (!t9 || railItems.isNotEmpty() || callbacks.onToggleSingleCharFilter != null) {
+                    if (!t9 || railItems.isNotEmpty() || callbacks.onToggleSingleCharFilter != null || callbacks.forkToneKey != null) {
                         SizedExpandedLeftRail(state, callbacks, railItems, railBg,
                             Modifier.width(leftWidth).fillMaxHeight().testTag("candidate-left-rail"))
                     }
@@ -385,7 +387,16 @@ private fun CandidatePageContent(
                             }
                         }
                     }
-                    if (callbacks.onToggleSingleCharFilter == null) Spacer(Modifier.weight(1f)) else RailKey(
+                    // fork：九键「声」键开着时这格是「声」，和九键左下那格同一个位置（用户 12-25：展开时不用「单字」，标调后多半也只剩单字）。
+                    val forkTone = callbacks.forkToneKey
+                    if (forkTone != null) RailKey(
+                        onClick = forkTone,
+                        keyBg = keyBg,
+                        textColor = state.textColor,
+                        modifier = Modifier.weight(1f).testTag("expanded-fork-tone-key")
+                    ) {
+                        Text(text = "声", color = state.textColor, fontSize = 16.sp, fontWeight = FontWeight.Normal, maxLines = 1)
+                    } else if (callbacks.onToggleSingleCharFilter == null) Spacer(Modifier.weight(1f)) else RailKey(
                         onClick = callbacks.onToggleSingleCharFilter,
                         keyBg = if (state.singleCharFilter) state.textColor.copy(alpha = 0.28f) else keyBg,
                         textColor = state.textColor,

@@ -2598,6 +2598,16 @@ fun KeyboardView(
                             onHapticFeedback?.invoke()
                             viewModel.toggleSingleCharFilter()
                         }.takeIf { sentenceEdit == null && (cs.isComposing || cs.candidates.isNotEmpty()) },
+                        // fork：九键开着「声」键、正在打拼音时，左栏底键换成「声」：收起展开页、开声调小键盘（用户 12-25）。
+                        forkToneKey = {
+                            onHapticFeedback?.invoke()
+                            viewModel.setCandidatePageExpanded(false)
+                            callbacks.onKeyPress(com.kingzcheung.xime.service.ForkT9ToneFilter.TOGGLE, false)
+                        }.takeIf {
+                            isT9Layout && inputPreferences.forkT9Tones && !state.isAsciiMode &&
+                                com.kingzcheung.xime.service.AuxCodeController.layoutSupports(state.inputProfile) &&
+                                sentenceEdit == null && cs.isComposing && cs.inputText.isNotEmpty()
+                        },
                         onMoreSingleCharacters = callbacks.onSingleCharFilterOn.takeIf {
                             sentenceEdit == null && singleCharFilter && cs.expandedCandidatesLoaded &&
                                 (expandedReady || currentEntries.isEmpty())

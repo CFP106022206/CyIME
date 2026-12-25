@@ -102,6 +102,7 @@
 | 数字页左栏（+ − × ÷）底色改用功能键色，和九键左栏一样（12-21，用户：九键进数字页左栏变浅）。上游用数字键的颜色；九键左栏 fork 早就改成功能键色了 | `fix(数字键盘)` 左栏底色那个提交 |
 | 九键 ↔ 数字页换页时键帽不淡，只有键上的字、图标从 20% 淡入（12-21，用户：两页键位一样，整块淡入键帽也闪一下）。别的换布局（26 键、符号页等键位变了的）照原来整块淡入。九键「声」打开、收起声调小键盘也一样只淡字（原来直接换）。键帽由 `keyGlow` 画，它最后接 `forkKeyLabelFade`，之后画的只有键上的内容；左栏的字另外接。`ForkKeyLabelFade.kt`（`FORK_KEY_LABEL_FADE`）；上游文件只加钩子：`KeyGlow`（一行）、`KeyboardView`（底层键盘外面包一层、`cySwapFadeIn` 的 `instantKey` 多一项）、`T9KeyboardLayout` / `NumberKeyboardLayout` 左栏各一行 | `feat(动效)` 只淡字那个提交 |
 | 小米系统的键盘振动（12-24，用户：超级小爱输入法默认的按键振动最干脆，CyIME 和 Gboard 结尾有一点尾震）。拆它的 APK 看到按键不走 Android 通用触感，而是调系统私有的 `miui.util.HapticFeedbackUtil`，按键播 `MiuiHapticFeedbackConstants.MIUI_KEYBOARD`、长按播 `MIUI_MESH_HEAVY`（默认「系统」振动方式：`HapticFeedbackUtil(context, true).performHapticFeedback(id, false)`）；波形在系统和驱动里。系统里常数名是 `FLAG_MIUI_HAPTIC_KEYBOARD`（0x10000016）、`FLAG_MIUI_HAPTIC_MESH_HEAVY`（0x10000004），用到的构造、`performHapticFeedback(int, boolean)`、`isSupportLinearMotorVibrate()` 和这两个常数在隐藏 API 名单里都是 sdk（不拦），12-24 从手机 `miui-framework.jar` 读出；第一版照 miuix 的名字写成 `MIUI_KEYBOARD`，找不到，开关不出现、也没生效。fork 用反射照调：按下、长按走它，抬起、移光标照旧；「启用」里调过强度时照强度设置；不是小米系统、调用失败就走原来的振动。「按键效果 › 振动反馈 › 小米键盘振动」开关（`fork_miui_haptic`，默认开，只在小米系统上出现）。`ForkMiuiHaptic.kt`、`ForkMiuiHapticSetting.kt`；上游文件只加钩子：`FeedbackManager`（`hapticFeedback` 里一行、读开关、释放）、`KeyEffectSettingsScreen`（开关）、`SettingsSearch`（搜索） | `feat(振动)` 小米键盘振动那个提交；12-24 提了 issue #1285 |
+| 九键展开候选时左栏底键「单字」换成「声」（12-25，用户：展开时不会特地用单字选字，标了声调往往也只剩单字）。和九键左下「声」同一格；按了先收起展开页，再开声调小键盘，和平时按「声」一样，标完回到候选栏，要看更多再展开。只在九键、「九键标声调」开着、正在打拼音时换；26 键、14 键的展开页和没在打拼音时（联想）照旧是「单字」。上游文件只加钩子：`CandidatePage`（`CandidatePageCallbacks.forkToneKey`，非空时画「声」）、`KeyboardView`（接上收起和 `fork_tone_toggle`） | `feat(九键)` 展开页「声」那个提交 |
 ## 查到的原因
 
 记下来，方便以后提 issue、PR 或者上游改了再对照。
@@ -224,7 +225,10 @@
 
 ### 待验证
 
-（目前没有）
+- **展开候选的「声」（12-25，`ios-look-1.16.13`）**：
+  - 九键打拼音、展开候选后，左栏最下面是「声」，不是「单字」；按下展开页收起、声调小键盘打开，振一下（不是两下）。
+  - 标完调按「完成」，候选栏里是筛过的字；再展开，左栏底下还是「声」。
+  - 26 键（或 14 键）展开候选照旧是「单字」；设置里关掉「九键标声调」后九键展开页也回到「单字」。
 
 ## 编译
 
