@@ -2132,8 +2132,19 @@ class CandidatePolicy : public Filter {
         last2 = last; last = before = unit;
       }
       if (number) here = cyime::AfterNumber(here, anew);
-      const double common = !sentence ? p->weight()
-          : sentence->components().size() == 1 ? sentence->components().front().weight : anywhere;
+      double common = 0.0;
+      if (!sentence || sentence->components().size() == 1) {
+        common = !sentence ? p->weight() : sentence->components().front().weight;
+      } else {
+        // 3-char 2+1 assemblies (地址+是, 底子+是, 餐馆+吗) already have ln P(w1)+ln P(w2|w1) on the same scale as
+        // 3-char dict entries; 2-char non-particle 1+1 stitchings (唱+是) are unlisted out-of-vocabulary pairs and pay
+        // a 2.5-nat stitching penalty so a high-frequency copula/verb tail cannot hijack real 2-char words (常识/尝试).
+        static const std::set<string> kPieceParticles = {
+            "吗", "呢", "吧", "啊", "嘛", "啦", "呀", "哦", "哇", "呗", "咯", "哟", "了", "的", "过", "着"};
+        const bool non_particle_pair =
+            count == 2 && !kPieceParticles.count(sentence->components().back().text);
+        common = anywhere - (non_particle_pair ? 2.5 : 0.0);
+      }
       words.push_back(p->text());
       lines.push_back(sentence != nullptr);
       made.push_back(sentence && sentence->components().size() > 1);
@@ -2370,7 +2381,7 @@ class CandidatePolicy : public Filter {
   struct Seen { string input, left; an<Candidate> first; };
   Seen seen_;
   string word_model_;
-  double word_weight_ = 0, word_margin_ = 0.5, code_prior_ = 0, line_weight_ = 2.05;
+  double word_weight_ = 0, word_margin_ = 1.5, code_prior_ = 0, line_weight_ = 2.05;
   Translator* Omission() {
     if (!omission_ && HasOmission()) {
       Schema schema(omission_id_);

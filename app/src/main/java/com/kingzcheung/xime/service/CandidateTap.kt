@@ -102,3 +102,20 @@ internal object CandidatePressSnapshot {
         capturedAtMs = 0L
     }
 }
+
+/**
+ * 防「伸手点第一个候选瞬间被异步停顿重排偷换」：
+ * 若旧候选帧已在屏幕上稳定显示 >= [ShownFrame.SEEN_MS]（250 ms，眼睛已看清并瞄准），
+ * 而手指落点（ACTION_DOWN）前不足 250 ms 内刚被同一编码的异步重排替换掉，则按用户真正看见并瞄准的旧帧解析选词，
+ * 由 [updatedTapIndex] / [refinedTapGlobalIndex] 自动在重排后列表中重定位原词（与空格 [ShownFrame.seenBeforeReplaced] 同源）。
+ */
+internal fun resolveTappedCandidateSnapshot(
+    current: CandidateState,
+    shownFrame: ShownFrame,
+    global: Boolean,
+    nowMs: Long = android.os.SystemClock.uptimeMillis(),
+): CandidateState {
+    if (global) return current
+    val seen = shownFrame.seenBeforeReplaced(nowMs) ?: return current
+    return if (seen.isComposing && seen.candidates.isNotEmpty() && seen.sameKeysAs(current)) seen else current
+}

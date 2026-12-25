@@ -551,7 +551,13 @@ bool T9DecodeJoint(const T9ScriptQuery& q, const T9ScriptOptions& o, bool (*is_n
           indices.push_back(i);
           texts.push_back(paths[i].sentence.text());
         }
-        if (texts.size() < 2) { texts.clear(); indices.clear(); }
+        if (texts.size() < 2 ||
+            (!found && o.t9_sentence_skip_margin_ > 0.0 &&
+             paths[indices[0]].sentence.entry().weight - paths[indices[1]].sentence.entry().weight >=
+                 o.t9_sentence_skip_margin_)) {
+          texts.clear();
+          indices.clear();
+        }
       }
     } else if (o.t9_joint_ && !o.t9_sentence_model_.empty()) {
       for (size_t i = 0; i < listed; ++i) texts.push_back(preceding + paths[i].sentence.text());
@@ -596,9 +602,10 @@ bool T9DecodeJoint(const T9ScriptQuery& q, const T9ScriptOptions& o, bool (*is_n
         vector<double> gains(indices.size(), std::numeric_limits<double>::quiet_NaN());
         vector<char> learned(indices.size(), 0);
         gains[0] = o.t9_sentence_margin_;
+        const bool legacy_learned_out = !(o.t9_learned_evidence_prior_ > 0);
         for (size_t j = 0; j < indices.size(); ++j) {
           for (const auto& word : paths[indices[j]].sentence.components())
-            if (word.commit_count > 0 || word.evidence > 0) learned[j] = 1;
+            if ((legacy_learned_out && word.commit_count > 0) || word.choices >= 3.0) learned[j] = 1;
           if (j && std::isfinite(neural[j]) &&
               T9KeepsLearnedNames(paths[0].sentence, paths[indices[j]].sentence, o.t9_ngram_.get()))
             gains[j] = order[indices[j]].second - order[0].second + o.t9_sentence_weight_ * (neural[j] - neural[0]);
@@ -1664,7 +1671,23 @@ bool T9DecodeJoint(const T9ScriptQuery& q, const T9ScriptOptions& o, bool (*is_n
   // its place halfway, to beginnings that only the word model prefers. Here both weigh every beginning. The lines keep
   // the word model's score alone, so that everything below compares them with the others as before; they only join.
   // The sentence model reads no sentence of more than 36 characters.
-  if (searching && states.count(0) && !states.at(0).empty() && states.count(total) && !states.at(total).empty() &&
+  bool skip_neural_search = false;
+  if (searching && o.t9_sentence_skip_margin_ > 0 && states.count(total)) {
+    const auto& end_lines = states.at(total);
+    const T9Line* first_uncorr = nullptr;
+    double best_other = -std::numeric_limits<double>::infinity();
+    for (const auto& ln : end_lines) {
+      if (!first_uncorr && !ln->corrected) {
+        first_uncorr = ln.get();
+      } else if (first_uncorr && ln->text != first_uncorr->text) {
+        best_other = std::max(best_other, ln->score);
+      }
+    }
+    if (first_uncorr && (!std::isfinite(best_other) || first_uncorr->score - best_other >= o.t9_sentence_skip_margin_)) {
+      skip_neural_search = true;
+    }
+  }
+  if (searching && !skip_neural_search && states.count(0) && !states.at(0).empty() && states.count(total) && !states.at(total).empty() &&
       states.at(total).front()->code.size() <= 36) {
     // Most places are worth nothing: the best sentence through them, each word by its frequency alone, is far behind
     // the best of all. One pass from each side finds that out, without the sentence model, which only has to read the

@@ -986,7 +986,10 @@ void T9RescoreSentences(const T9ScriptQuery& q, const T9NgramModel* ngram, bool 
         for (size_t i = 0; i < others.size() && cands.size() < cap; ++i) {
           cands.push_back(std::move(others[i]));
         }
-        if (cands.size() >= 2) {
+        const bool skip_by_confidence =
+            kv_opts->skip_margin > 0.0 && (!built || searched.empty()) &&
+            cands.size() >= 2 && (cands[0].eng_score - cands[1].eng_score) >= kv_opts->skip_margin;
+        if (cands.size() >= 2 && !skip_by_confidence) {
           vector<string> texts;
           texts.reserve(cands.size());
           for (const auto& c : cands) texts.push_back(c.sent->text());
@@ -1012,9 +1015,10 @@ void T9RescoreSentences(const T9ScriptQuery& q, const T9NgramModel* ngram, bool 
               vector<double> gains(cands.size(), std::numeric_limits<double>::quiet_NaN());
               vector<char> learned(cands.size(), 0);
               gains[0] = kv_opts->margin;
+              const bool legacy_learned_out = !(q.translator && q.translator->learned_evidence());
               for (size_t j = 0; j < cands.size(); ++j) {
                 for (const auto& word : cands[j].sent->components())
-                  if (word.commit_count > 0 || word.evidence > 0) learned[j] = 1;
+                  if ((legacy_learned_out && word.commit_count > 0) || word.choices >= 3.0) learned[j] = 1;
                 if (j && std::isfinite(neural[j]) && T9KeepsLearnedNames(*cands[0].sent, *cands[j].sent, ngram))
                   gains[j] = (cands[j].eng_score - cands[0].eng_score) + kv_opts->weight * (neural[j] - neural[0]);
               }

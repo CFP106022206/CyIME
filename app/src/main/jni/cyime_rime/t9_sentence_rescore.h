@@ -85,8 +85,9 @@ inline void T9AddLearnedCharacters(const cyime::LearnedContext* learned, const s
 // T9InitialsOnly: every letter of `input` is a consonant (no key of it can be a whole syllable of pinyin letters).
 struct T9KvRescoreOptions {
   string model;
-  double weight = 1.45;
+  double weight = 2.05;
   double margin = 4.605170185988091;
+  double skip_margin = 0.0;
   int min_syllables = 5;
   int max_candidates = 16;
   bool use_context = false;

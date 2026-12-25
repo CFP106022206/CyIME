@@ -153,6 +153,7 @@ void T9ScriptOptions::LoadT9Options(Config* config, Context* context) {
     config->GetString("t9/sentence_model", &t9_sentence_model_);
     config->GetDouble("t9/sentence_weight", &t9_sentence_weight_);
     config->GetDouble("t9/sentence_margin", &t9_sentence_margin_);
+    config->GetDouble("t9/sentence_skip_margin", &t9_sentence_skip_margin_);
     config->GetInt("t9/sentence_min_syllables", &t9_sentence_min_syllables_);
     config->GetInt("t9/sentence_max_candidates", &t9_sentence_max_candidates_);
     config->GetBool("t9/sentence_reorder_all", &t9_sentence_reorder_all_);
@@ -206,6 +207,7 @@ void T9ScriptOptions::LoadT9Options(Config* config, Context* context) {
     config->GetString("t9/sentence_model", &t9_sentence_model_);
     config->GetDouble("t9/sentence_weight", &t9_sentence_weight_);
     config->GetDouble("t9/sentence_margin", &t9_sentence_margin_);
+    config->GetDouble("t9/sentence_skip_margin", &t9_sentence_skip_margin_);
     config->GetInt("t9/sentence_min_syllables", &t9_sentence_min_syllables_);
     config->GetInt("t9/sentence_max_candidates", &t9_sentence_max_candidates_);
     config->GetBool("t9/sentence_reorder_all", &t9_sentence_reorder_all_);

@@ -6177,7 +6177,7 @@ index 99e4511..29caeea 100644
      if (max_sentences_ > 1)
        sentences_ = MakeSentences(dict, user_dict);
      else if (max_sentences_) {
-@@ -558,9 +1883,463 @@ bool ScriptTranslation::Evaluate(Dictionary* dict, UserDictionary* user_dict) {
+@@ -558,9 +1883,464 @@ bool ScriptTranslation::Evaluate(Dictionary* dict, UserDictionary* user_dict) {
      }
    }
  
@@ -6429,6 +6429,7 @@ index 99e4511..29caeea 100644
 +    kv_opts.model = t9_sentence_model_;
 +    kv_opts.weight = t9_sentence_weight_;
 +    kv_opts.margin = t9_sentence_margin_;
++    kv_opts.skip_margin = t9_sentence_skip_margin_;
 +    kv_opts.min_syllables = t9_sentence_min_syllables_;
 +    kv_opts.max_candidates = t9_sentence_max_candidates_;
 +    kv_opts.use_context = t9_sentence_use_context_;

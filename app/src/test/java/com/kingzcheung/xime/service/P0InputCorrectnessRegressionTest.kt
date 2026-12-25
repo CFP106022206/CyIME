@@ -216,4 +216,43 @@ class P0InputCorrectnessRegressionTest {
         CandidatePressSnapshot.capture(index = 0, global = false, state = atDown, nowMs = 100L)
         assertEquals(11L, CandidatePressSnapshot.consume(index = 0, global = false, fallback = atUp, nowMs = 2_000L).engineRevision)
     }
+
+    /**
+     * 防「伸手点第一个候选时一瞬间被异步重排偷换」：
+     * 旧帧（rev=20，「尝试」）已在屏幕上显示 310 ms（>= 250 ms，眼睛已看清并伸手），
+     * t=310 ms 时停顿重排突然把 0 号换成「唱是」（rev=21，「尝试」退到 1 号），
+     * 用户手指在 t=365 ms（换帧后仅 55 ms < 250 ms，生理上不可能急停）落点 0 号（ACTION_DOWN），
+     * 必须捕获换帧前看清的 rev=20 快照并精准重定位到「尝试」（index=1），绝不误上屏刚跳出来的「唱是」。
+     */
+    @Test fun preTouchFlightSwapWithinReactionWindowStillSelectsWhatTheUserSaw() {
+        val frame = ShownFrame()
+        val seenState = CandidateState(
+            candidates = listOf("尝试", "粮食", "常识"),
+            candidateComments = listOf("chang shi", "liang shi", "chang shi"),
+            inputText = "chang shi",
+            engineInput = "24264744",
+            isComposing = true,
+            engineRevision = 20L,
+        )
+        val swappedState = seenState.copy(
+            candidates = listOf("唱是", "尝试", "粮食", "常识"),
+            candidateComments = listOf("chang shi", "chang shi", "liang shi", "chang shi"),
+            engineRevision = 21L,
+        )
+        frame.onShown(20L, now = 0L, state = seenState)
+        frame.onShown(21L, now = 310L, state = swappedState)
+
+        // Finger touches Slot #0 at t=365 ms (55 ms after sudden swap) -> locks onto seenState ("尝试")
+        CandidatePressSnapshot.clear()
+        val effectiveAtDown = resolveTappedCandidateSnapshot(swappedState, frame, global = false, nowMs = 365L)
+        CandidatePressSnapshot.capture(index = 0, global = false, state = effectiveAtDown, nowMs = 365L)
+        val consumed = CandidatePressSnapshot.consume(index = 0, global = false, fallback = swappedState, nowMs = 410L)
+        assertEquals(20L, consumed.engineRevision)
+        assertEquals("尝试", consumed.candidates[0])
+        assertEquals(1, consumed.updatedTapIndex(swappedState, index = 0, global = false, refinedRevision = 21L))
+
+        // Once the new frame has been stably visible >= 250 ms (t=600 ms), tapping Slot #0 selects the new frame normally
+        val settledAtDown = resolveTappedCandidateSnapshot(swappedState, frame, global = false, nowMs = 600L)
+        assertEquals(21L, settledAtDown.engineRevision)
+    }
 }

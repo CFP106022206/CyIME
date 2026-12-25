@@ -1093,7 +1093,7 @@ val prepareChineseDictionaries by tasks.registering {
             // 2026-12-23 整句重排的份量 2.05 → 4、门槛 1.15 → 1.7：34 MB 重排成了默认以后更可信，可以多听它的。公开对话（CrossWOZ）
             // tune 半 21591 句离线定、final 半 10820 句真引擎复核：首选对 34 MB 9037 → 9103（错句少 3.7%，变对 208、变错 142，p=5e-4），
             // 17 MB 8838 → 8913（少 3.8%），前 5 也多；停顿等待不变。学习门禁公开那一半过（新装首选 530 → 529）。双拼同改（下面）。
-            "  sentence_model: t9_rerank\n  sentence_weight: 4\n  sentence_margin: 1.7\n  sentence_min_syllables: 4\n  sentence_max_candidates: 24\n  sentence_use_context: true\n" +
+            "  sentence_model: t9_rerank\n  sentence_weight: 4\n  sentence_margin: 1.7\n  sentence_skip_margin: 4.5\n  sentence_min_syllables: 4\n  sentence_max_candidates: 24\n  sentence_use_context: true\n" +
                     // 2026-12-23 停一下时两个模型一起拼整句，见 t9_pinyin.schema.yaml 的 search_lines。
                     "  search_lines: 6\n  search_tried: 16\n  search_beside: 8\n" +
             // 2026-12-14 停一下后整句再加句尾概率 ln P(</s> | 末两词)（t9/pause_eos_weight，见 T9ScriptOptions）：打字途中不加（句子可能
@@ -1107,7 +1107,7 @@ val prepareChineseDictionaries by tasks.registering {
             "  context_weight: 0.5\n" +
             // 2026-12-22 单打一个词时停一下后按前文重挑首选（同九键，见 t9_pinyin.schema.yaml 的 word_choice_weight）。公开对话
             // 3000 个词：首选对 91.8% → 95.1%，双拼一样。
-            "  word_choice_weight: 0.75\n  word_choice_margin: 0.5\n" +
+            "  word_choice_weight: 0.75\n  word_choice_margin: 1.5\n" +
             // tail_correction_margin: a slip in the last syllable (nihso 你好, jintisn 今天, xiexir 谢谢) leads the typed
             // abbreviations when the corrected sentence beats them by this margin (ln units; ln 20 like the other typo gates).
             // 11-11 tablet: the typed readings 你受 / 近体是你 / 歇息人 came first. To be swept on the computer (0 = off).
@@ -1434,7 +1434,7 @@ val prepareChineseDictionaries by tasks.registering {
                     // tune 双拼 2153 句首选 1666 → 1680（修好 14、改坏 0）。每个键的候选和耗时不变。
                     "  model_sentences: 16\n  model_sentences_on_pause: true\n  model_sentences_rime_weight: 0.15\n" +
                     // 2026-12-23 份量 4、门槛 1.7，同全拼（上面 26 键 t9 段）：小鹤 final 半 10820 句首选对 34 MB 9042 → 9108，17 MB 8843 → 8920。
-                    "  sentence_model: t9_rerank\n  sentence_weight: 4\n  sentence_margin: 1.7\n  sentence_min_syllables: 4\n  sentence_max_candidates: 24\n  sentence_use_context: true\n" +
+                    "  sentence_model: t9_rerank\n  sentence_weight: 4\n  sentence_margin: 1.7\n  sentence_skip_margin: 4.5\n  sentence_min_syllables: 4\n  sentence_max_candidates: 24\n  sentence_use_context: true\n" +
                     // 2026-12-23 停一下时两个模型一起拼整句，见 t9_pinyin.schema.yaml 的 search_lines。
                     "  search_lines: 6\n  search_tried: 16\n  search_beside: 8\n" +
                     // 2026-12-14 停顿后加句尾概率，同全拼（上面 26 键 t9 段 pause_eos_weight）。小鹤打对的长句：调参一半 +2/−0，留出一半 +3/−0。
@@ -1452,7 +1452,7 @@ val prepareChineseDictionaries by tasks.registering {
                     // +7（11/4）；空输入框 2153 句 +9（10/1）；上文无关 1146 句 −5（1/6）。其他双拼方案由这份生成，同用此值。
                     "  context_weight: 0.5\n" +
                     // 2026-12-22 单打一个词时按前文重挑首选，同全拼。
-                    "  word_choice_weight: 0.75\n  word_choice_margin: 0.5\n" +
+                    "  word_choice_weight: 0.75\n  word_choice_margin: 1.5\n" +
                     // 2026-12-25 邻键纠错强度滑条默认值（F6：供 SpellingPatches.leadLines 写入双拼强度档位）。
                     "  correction_lead_bias: 2.3\n"
             })

@@ -53,6 +53,7 @@ t9:
   sentence_model: t9_rerank
   sentence_weight: 2.05
   sentence_margin: 1.70
+  sentence_skip_margin: 4.50
   sentence_min_syllables: 4
   sentence_max_candidates: 24
   sentence_reorder_all: true
@@ -69,7 +70,7 @@ t9:
   # （没有前文时模型帮不上忙）。分数 = 词库常用度（含学过的）+ 词组模型说接在前文后多像 + 这个模型的分数 × 0.75，
   # 比原来的首选高出 margin（ln）才换。装了 t9_rerank 才有。公开对话 3000 个词接着前文打：九键首选对 86.9% → 92.9%。0 为不用。
   word_choice_weight: 0.75
-  word_choice_margin: 0.5
+  word_choice_margin: 1.5
   # 词组模型（tools/ime_lab/ngram）：存在 t9_ngram.lm 时，组句每个词的分数统一为
   # ln P(词 | 前面的词)，取代词库权重、语法搭配与每词扣分；文件不存在时保持原算法。
   ngram_model: t9_ngram
