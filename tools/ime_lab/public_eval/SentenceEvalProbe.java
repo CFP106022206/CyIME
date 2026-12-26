@@ -33,16 +33,34 @@ import java.util.List;
  * -Drail.count=N: after the pause, choose the readings of the first N syllables on the rail, as a reader who sees the wrong word
  * does, and pause again; three more columns: rank then, first candidate and input
  * then. -Drail.sentences=true: as T9InputController did until 2026-12-25 once a reading was chosen, only whole sentences are weighed. -Dnine.split=N: nine keys, a ' (分词键) after every N syllables.
- * -Dnine.letters=true: nine keys, every letter flicked, so that the input is letters.
+ * -Dnine.letters=true: nine keys, every letter flicked, so that the input is letters. -Dnine.refine=words | none: after the
+ * queued sentence scores, nine keys only weigh a word by the text before it (nativeRefineWords), or do nothing more.
  * -Dtraditional=true: 繁体输出 on; the text before the cursor stands there in traditional characters, as this keyboard put it, and
  * the clause looked for is the traditional one. -Dtraditional.read=simplified: that text goes to the engine turned back into
  * simplified characters (RimeEngine.setLeftContext since 2026-12-25); not given = as it stands, what the app did before.
+ * -Dretract=KEYS: one key too many typed and taken back with backspace before the candidates are read: the first of KEYS that is
+ * not the last key of the clause. The first rank is then what the reader saw until 2026-12-26 on nine keys, where a pause after a backspace did nothing.
+ * -Dlast.keys=N: of the last syllable only the first N keys are typed (0: none), as when the reader looks up in the middle of a
+ * word; a candidate then counts when it begins with the clause up to that syllable.
+ * -Dstages=true: five more columns, the pause step by step: microseconds until the queued scores were there, microseconds the
+ * scores took to be put on (nativeRefineT9Sentences), the first candidate then, microseconds of the look-up after it
+ * (nativeRefineOmission), and the first candidate before the pause. Tells how long the last step holds back a first choice
+ * that is final already.
+ * -Dmixed=true: 中英混输 on, and English in the candidates counts in any case (build_mixed_set.py: iphone for iPhone).
  * -Ddeploy.only=true only deploys the user directory (after a schema was changed).
  * The user directory is a disposable copy; nothing is learned (no candidate is ever chosen).
  */
 public final class SentenceEvalProbe {
+  static final boolean MIXED = Boolean.getBoolean("mixed");
+  static final int LAST_KEYS = Integer.getInteger("last.keys", -1);
+
   static int rank(String[][] rows, String text) {
-    for (int i = 0; i < rows.length; i++) if (rows[i].length > 0 && rows[i][0].equals(text)) return i + 1;
+    if (LAST_KEYS >= 0) {
+      String head = text.substring(0, text.length() - 1);
+      for (int i = 0; i < rows.length; i++) if (rows[i].length > 0 && rows[i][0].startsWith(head)) return i + 1;
+      return -1;
+    }
+    for (int i = 0; i < rows.length; i++) if (rows[i].length > 0 && (MIXED ? rows[i][0].equalsIgnoreCase(text) : rows[i][0].equals(text))) return i + 1;
     return -1;
   }
 
@@ -91,6 +109,11 @@ public final class SentenceEvalProbe {
     return false;
   }
 
+  static String first(RimeEngine e) {
+    String[][] rows = e.nativeInspectCandidates(1);
+    return rows.length > 0 ? rows[0][0].replace('\t', ' ') : "";
+  }
+
   /** What the keyboard does when typing stops. */
   static void settle(RimeEngine e, boolean idle, long settleMs) throws Exception {
     long start = System.nanoTime();
@@ -98,6 +121,28 @@ public final class SentenceEvalProbe {
     while (state == 1 && (System.nanoTime() - start) / 1_000_000 < settleMs) { Thread.sleep(2); state = e.nativeT9RefinementState(); }
     if (state == 2) e.nativeRefineT9Sentences();
     if (idle && state != 1) e.nativeRefineOmission();
+  }
+
+  static int committed, notListed;
+
+  /** Types the keys after `left` and chooses `text`, the way LearnScriptProbe does; nothing when the list has not got it. */
+  static void commit(RimeEngine e, boolean nine, boolean idle, long settleMs, String left, String keys, String text) throws Exception {
+    e.nativeSetT9LeftContext(left); e.nativeSetTextAfter(null); e.nativeSetTextRemoved(null);
+    for (char c : keys.toCharArray()) { e.nativeProcessKey(c, 0); if (nine) e.nativeT9FlushRimeInput(); }
+    settle(e, idle, settleMs);
+    String[][] rows = e.nativeInspectCandidates(200);
+    int at = -1;
+    for (int i = 0; i < rows.length && at < 0; i++) if (rows[i].length > 0 && rows[i][0].equals(text)) at = i;
+    if (at < 0) notListed++;
+    else {
+      committed++;
+      if (nine) { e.nativeT9SelectCandidate(rows[at][1], text, text.codePointCount(0, text.length())); e.nativeT9FlushRimeInput(); }
+      else { e.nativeSelectCandidateByGlobalIndex(at); e.nativeCommit(); }
+      e.nativeNoteTypedText(text);
+      if (nine) e.nativeT9Memorize(text, "");
+    }
+    if (nine) { e.nativeT9ClearComposition(1); e.nativeT9FlushRimeInput(); }
+    e.nativeSetInput("");
   }
 
   static String typed(String schema, String[] f) {
@@ -108,6 +153,7 @@ public final class SentenceEvalProbe {
     for (int i = 0; i < syllables.length; i++) {
       if (split > 0 && i > 0 && i % split == 0) keys.append('\'');
       String code = typed(schema, syllables[i], f[3].substring(2 * i, 2 * i + 2));
+      if (LAST_KEYS >= 0 && i == syllables.length - 1) code = code.substring(0, Math.min(LAST_KEYS, code.length()));
       if (Boolean.getBoolean("type.exact") && schema.equals("pinyin_14jian") && i == syllables.length / 2)
         code = syllables[i].charAt(0) + code.substring(1);
       keys.append(code);
@@ -132,6 +178,7 @@ public final class SentenceEvalProbe {
     if (!e.nativeCreateSession()) throw new Exception("no session");
     String[] part = a[5].split("/");
     int shard = Integer.parseInt(part[0]), count = Integer.parseInt(part[1]);
+    boolean hadAfter = false, hadRemoved = false;
     long settleMs = Long.getLong("settle.ms", 3000), keyMs = Long.getLong("key.ms", 0);
     boolean noContext = Boolean.getBoolean("context.off");
     int pick = Integer.getInteger("context.pick", 0);
@@ -145,6 +192,7 @@ public final class SentenceEvalProbe {
         if (!e.nativeSwitchSchema(schema)) throw new Exception("schema unavailable " + schema);
         e.nativeSetOption("ascii_mode", false);
         e.nativeSetOption("traditionalization", traditional);
+        if (MIXED) e.nativeSetOption("cyime_mixed_input", true);
         T9MixedLearnProbe.schema = schema;
         boolean nine = schema.equals("t9_pinyin");
         // On a pause the keyboard refines like ChatReplay.settle(): nine keys' queued sentence scores, and the
@@ -156,7 +204,8 @@ public final class SentenceEvalProbe {
             || Boolean.getBoolean("refine.k14double") && schema.equals("double_pinyin_flypy_14jian")
             || schema.startsWith("eval_layout")
             || System.getProperty("refine." + schema, "").equals("full");
-        String refine = nine ? "" : System.getProperty("refine." + schema, "");
+        // -Dnine.refine=words | none: nine keys after their sentences are weighed, only a word by the text before it, or nothing more.
+        String refine = nine ? System.getProperty("nine.refine", "") : System.getProperty("refine." + schema, "");
         for (int n = 1; n < lines.size(); n++) {
           if ((n - 1) % count != shard || lines.get(n).isEmpty()) continue;
           String[] f = lines.get(n).split("\t", -1);
@@ -181,8 +230,26 @@ public final class SentenceEvalProbe {
             given = e.nativeOpenccConvert(toTraditional, given);
             if (readSimplified) given = e.nativeOpenccConvert(toSimplified, given);
           }
+          // build_middle_set.py: U+001C and then the text after the cursor, and once more what was deleted there.
+          // -Dafter.off=true types the word without the one, -Dremoved.off=true without the other, as the keyboard did until
+          // 2026-12-26; -Dremoved.same=true: what was deleted was the word itself (deleted too far, and wanted back),
+          // -Dremoved.rest=true: the word and everything after it, from the end of the sentence (all of it wanted back, or with the wrong word in it).
+          String after = null;
+          int cursor = given == null ? -1 : given.indexOf('\u001c');
+          if (cursor >= 0) { after = given.substring(cursor + 1); given = given.substring(0, cursor); }
+          String removed = null;
+          int second = after == null ? -1 : after.indexOf('\u001c');
+          if (second >= 0) { removed = after.substring(second + 1); after = after.substring(0, second); }
+          if (Boolean.getBoolean("removed.same")) removed = f[1];
+          if (Boolean.getBoolean("removed.rest")) { removed = (removed != null ? removed : f[1]) + (after == null ? "" : after); after = null; }
+          // -Dremoved.learned=true: what was deleted went in here a moment ago, chosen from the list after the same text, with
+          // learning on, as it is for everybody (the user directory learns: it is a disposable copy).
+          if (Boolean.getBoolean("removed.learned") && removed != null) commit(e, nine, idle, settleMs, given, keys, removed);
+          if (!Boolean.getBoolean("after.off")) { if (after != null || hadAfter) e.nativeSetTextAfter(after); hadAfter = after != null; }
           // -Dcontext.previous=true: the text is the previous message of an empty box, as PreviousMessage.kt gives it.
           e.nativeSetT9LeftContext(given != null && Boolean.getBoolean("context.previous") ? given + "\u001d" : given);
+          // After the text before it: the engine notes where that was (RimeEngine.setLeftContext).
+          if (!Boolean.getBoolean("removed.off")) { if (removed != null || hadRemoved) e.nativeSetTextRemoved(removed); hadRemoved = removed != null; }
           int fix = Integer.getInteger("nine.fix", 0), at = 0;
           java.util.Map<Integer, Character> fixed = fix > 0 ? new java.util.HashMap<>() : null;
           if (fix > 0) {
@@ -200,15 +267,30 @@ public final class SentenceEvalProbe {
             if (nine) e.nativeT9FlushRimeInput();
             if (keyMs > 0) RimeEngine.waitForKeyInterval(k0, keyMs);
           }
+          String retract = System.getProperty("retract", "");
+          if (!retract.isEmpty()) {
+            char extra = retract.charAt(0) != keys.charAt(keys.length() - 1) || retract.length() == 1 ? retract.charAt(0) : retract.charAt(1);
+            for (int code : new int[] {extra, 0xff08}) {
+              if (!e.nativeProcessKey(code, 0)) throw new Exception("unhandled key " + code + " in " + f[0]);
+              if (nine) e.nativeT9FlushRimeInput();
+            }
+          }
           long typed = (System.nanoTime() - t0) / 1000;
-          int immediate = rank(e.nativeInspectCandidates(100), f[1]);
+          String[][] atOnce = e.nativeInspectCandidates(100);
+          int immediate = rank(atOnce, f[1]);
           long w0 = System.nanoTime();
           int state = e.nativeT9RefinementState();
           while (state == 1 && (System.nanoTime() - w0) / 1_000_000 < settleMs) { Thread.sleep(5); state = e.nativeT9RefinementState(); }
+          boolean stages = Boolean.getBoolean("stages");
+          long w1 = System.nanoTime();
           if (state == 2) e.nativeRefineT9Sentences();
+          long w2 = System.nanoTime();
+          String afterScores = stages ? first(e) : "";
+          long w3 = System.nanoTime();
           if (refine.equals("words")) e.nativeRefineWords();
           else if (idle && state != 1 && !refine.equals("none")) e.nativeRefineOmission();
-          long waited = (System.nanoTime() - w0) / 1000;
+          long w4 = System.nanoTime();
+          long waited = (w4 - w0 - (w3 - w2)) / 1000;
           String[][] rows = e.nativeInspectCandidates(100);
           StringBuilder top = new StringBuilder();
           for (int i = 0; i < Math.min(5, rows.length); i++) { if (i > 0) top.append('|'); top.append(rows[i][0].replace('\t', ' ').replace('|', '/')); }
@@ -224,10 +306,12 @@ public final class SentenceEvalProbe {
           }
           out.println(String.join("\t", schema, f[0], keys, String.valueOf(immediate), String.valueOf(rank(rows, f[1])),
               rows.length > 0 ? rows[0][0].replace('\t', ' ') : "", top.toString(), String.valueOf(typed), String.valueOf(waited),
-              e.nativeT9ScoringStatus()) + chosen);
+              e.nativeT9ScoringStatus()) + chosen + (!stages ? "" : "\t" + (w1 - w0) / 1000 + "\t" + (w2 - w1) / 1000 + "\t" + afterScores +
+              "\t" + (w4 - w3) / 1000 + "\t" + (atOnce.length > 0 ? atOnce[0][0].replace('\t', ' ') : "")));
           if (nine) { e.nativeT9ClearComposition(1); e.nativeT9FlushRimeInput(); } else e.nativeSetInput("");
         }
       }
     } finally { e.nativeDestroy(); }
+    if (committed + notListed > 0) System.out.println("committed first " + committed + ", not listed " + notListed);
   }
 }

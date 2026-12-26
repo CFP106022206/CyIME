@@ -2001,7 +2001,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             // 分号是编码键的方案（微软双拼）或中排分号键/分号引导辅助码排进队列后遇到空闲态：没在打字时点屏幕上的分号键按全半角标点上屏。
             if (hardwareEvent == null && key == ";" && schemeCode == null &&
                 (semicolonIsCode() || (!service.uiState.value.isAsciiMode &&
-                    service.uiState.value.inputProfile.language == com.kingzcheung.xime.settings.InputLanguage.CHINESE)) &&
+                    service.uiState.value.inputProfile.language.symbolsAsPrinted)) &&
                 service.t9PartialSegments.isEmpty() &&
                 service.rimeEngine.readQueuedInput().isNullOrEmpty()) {
                 service.textCommit.literalSubmission(semicolonPunctuation(), preserveWidth = true)?.invoke()
@@ -3282,7 +3282,9 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             if (step.committed.isNotEmpty()) {
                 service.commitText(step.committed)
             }
-            if (step.pending.isNotEmpty()) {
+            if (service.hostSwallowsText()) {
+                // 远程桌面、终端：没拼完的字母写进组合区就直接发走了，拼成假名再写。
+            } else if (step.pending.isNotEmpty()) {
                 ic?.setComposingText(step.pending, 1)
             } else {
                 ic?.finishComposingText()
@@ -3296,7 +3298,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         if (!directJapaneseRomaji.backspace()) return false
         val remaining = directJapaneseRomaji.pending
         withEditor {
-            val ic = service.currentInputConnection
+            val ic = service.currentInputConnection.takeUnless { service.hostSwallowsText() }
             if (remaining.isNotEmpty()) ic?.setComposingText(remaining, 1)
             else ic?.setComposingText("", 1)
         }
@@ -3339,7 +3341,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             service.predictionManager.invalidatePendingPredictions()
             val current = service.candidateState.value
             val previous = hangul.composing
-            val useSpan = !service.uiState.value.inputTarget.isInternal && !service.isTerminalEditor()
+            val useSpan = !service.uiState.value.inputTarget.isInternal && !service.hostSwallowsText()
             val step = hangul.input(
                 jamo = typed,
                 ic = if (useSpan) service.currentInputConnection else null,
@@ -3394,7 +3396,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     private suspend fun deleteHangulLetter(): Boolean {
         if (!hangul.isActive) return false
         val next = withEditor<Pair<Boolean, CandidateState?>> {
-            val useSpan = !service.uiState.value.inputTarget.isInternal && !service.isTerminalEditor()
+            val useSpan = !service.uiState.value.inputTarget.isInternal && !service.hostSwallowsText()
             val result = hangul.backspace(
                 ic = if (useSpan) service.currentInputConnection else null,
                 useComposingSpan = useSpan,
@@ -4782,7 +4784,16 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         val refreshT9 = service.keyboardCallbacks?.onT9RefreshAfterPreeditEdit
         if (isT9Schema(schemaId) && refreshT9 != null) refreshT9() else service.updateUI()
     }
-    
+
+    /**
+     * 没有按键、候选却重新排过了（固定，切繁体、表情这类开关）：引擎重排时，停一下整理好的那句不在了，要再整理一次。
+     * 九键交回 T9InputController 刷新，它停一下照样整理；以前只重画，九键的首选退回没整理的那句，停多久都不变（2026-12-26）。
+     * 其他键盘重画时自己会排。没在打字的照旧只重画。在主线程上调用。
+     */
+    internal fun refreshRemadeMenu() {
+        if (service.candidateState.value.isComposing) refreshAfterForget(service.uiState.value.currentSchemaId) else service.updateUI()
+    }
+
     internal fun pageDown() {
         postRimeJob {
             service.rimeEngine.pageDown()
@@ -4947,7 +4958,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             val done = service.rimeEngine.setCandidatePinnedAtRevision(text, pinned, snapshot.engineRevision)
             FileLogger.i(XimeInputMethodService.TAG, "PinCandidate: len=${text.length} pinned=$pinned result=$done")
             if (done) {
-                withEditor { service.updateUI() }
+                withEditor { refreshRemadeMenu() }
             } else if (pinned) {
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     android.widget.Toast.makeText(service, "「$text」不能固定", android.widget.Toast.LENGTH_SHORT).show()
@@ -4967,7 +4978,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             val done = service.rimeEngine.setCandidatePinnedAtPlace(text, place, snapshot.engineRevision)
             FileLogger.i(XimeInputMethodService.TAG, "PinCandidateAt: len=${text.length} place=$place result=$done")
             if (done) {
-                withEditor { service.updateUI() }
+                withEditor { refreshRemadeMenu() }
             } else {
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     android.widget.Toast.makeText(service, "「$text」不能固定", android.widget.Toast.LENGTH_SHORT).show()

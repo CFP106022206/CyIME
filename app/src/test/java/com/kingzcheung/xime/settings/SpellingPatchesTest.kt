@@ -187,7 +187,7 @@ class SpellingPatchesTest {
         assertTrue(algebra.any { it.contains("[as]") })
         val items = linkedSetOf(SpellingPatches.Fuzzy.S, SpellingPatches.Fuzzy.AN, SpellingPatches.Fuzzy.EN)
         val custom = SpellingPatches.patch("", SpellingPatches.fuzzyLines(algebra, items))!!
-        val erased = algebra.takeWhile { !it.startsWith("xform/") && !it.startsWith("xlit/") }.filter { it.startsWith("erase/") }
+        val erased = algebra.takeWhile { !it.startsWith("xform/") && !it.startsWith("xlit/") }.filter { it.startsWith("erase/") && it != "erase/^[-=].*$/" }
         assertEquals(erased + items.flatMap { it.penalized } + algebra, algebraIn(custom))
     }
 
@@ -219,6 +219,27 @@ class SpellingPatchesTest {
         assertFalse("lCE" in spellingsOf(k14, "lie"))
         val nine = SpellingPatches.algebraOf(java.io.File("src/main/assets/rime_chinese/t9_pinyin.schema.yaml").readText())!!
         assertTrue("九键 lve 应能打 583", "583" in spellingsOf(nine, "lve"))
+    }
+
+    /** 儿化只打一个 r：这儿 = -zhe 打 zher，14 键、九键、26 键都认，开着模糊音也认；=tou（头儿）只有 26 键认；注音的 - 键是 ㄦ，一条不留。 */
+    @Test fun erhuaIsTypedWithOneR() {
+        fun rules(name: String) = SpellingPatches.algebraOf(java.io.File("src/main/assets/rime_chinese/$name.schema.yaml").readText())!!
+        val fuzzy = linkedSetOf(SpellingPatches.Fuzzy.NL, SpellingPatches.Fuzzy.RL)
+        val k14 = rules("pinyin_14jian")
+        val nine = rules("t9_pinyin")
+        val letters = listOf("abbrev/^([a-z]).+$/\$1/", "abbrev/^[-=](.+)$/\$1r/", "erase/^[-=].*$/")
+        for (plain in listOf(false, true)) {
+            fun with(algebra: List<String>) = if (plain) algebra
+                else algebraIn(SpellingPatches.patch("", SpellingPatches.fuzzyLines(algebra, fuzzy))!!)
+            assertTrue(spellingsOf(with(k14), "-zhe").containsAll(listOf("zher", "ZGEE")))
+            assertTrue("9437" in spellingsOf(with(nine), "-zhe"))
+            assertTrue("tour" in spellingsOf(with(letters), "=tou"))
+            for (algebra in listOf(k14, nine)) assertTrue(spellingsOf(with(algebra), "=tou").isEmpty())
+            for (algebra in listOf(k14, nine, letters))
+                assertTrue(spellingsOf(with(algebra), "-zhe").none { it.startsWith("-") || it.length < 3 })
+        }
+        val zhuyin = rules("cyime_zhuyin").takeWhile { it.startsWith("erase/") }
+        for (syllable in listOf("-dian", "-ming", "=tou")) assertTrue(spellingsOf(zhuyin, syllable).isEmpty())
     }
 
     /**
@@ -470,5 +491,22 @@ class SpellingPatchesTest {
         assertTrue(nine.contains("\n  digit_edit_margin: ${TypoStrength.DIGIT_DEFAULT.margin}\n"))
         assertTrue(nine.contains("\ncyime_edit_schema: cyime_digit_edit\n"))
         assertTrue(nine.contains("    - cyime_digit_edit\n    - cyime_digit_tap\n"))
+    }
+
+    /** 分类词库那一段和拼写这一段同在一个文件里：各写各的不能把对方挤来挤去，否则每次冷启动都互相重写一遍、快路走不上。 */
+    @Test fun blocksOfTwoWritersStayWhereTheyAre() {
+        val rules = listOf("\"translator/enable_correction\": true")
+        val pack = "user_cyime_cells_26f4c5df42679b62"
+        for (user in listOf("", "patch:\n  \"menu/page_size\": 7\n", "patch:\r\n  \"menu/page_size\": 7\r\n")) {
+            var text = CellDictionaryRime.patch(SpellingPatches.patch(user, rules)!!, pack)
+            repeat(3) {
+                assertEquals(text, SpellingPatches.patch(text, rules))
+                assertEquals(text, CellDictionaryRime.patch(text, pack))
+            }
+            // 开关变了：只换自己那一段，词库那段原样；关掉以后只剩词库那段。
+            val changed = SpellingPatches.patch(text, listOf("\"translator/enable_correction\": false"))!!
+            assertEquals(text.replace("enable_correction\": true", "enable_correction\": false"), changed)
+            assertEquals(CellDictionaryRime.patch(user, pack), SpellingPatches.patch(changed, emptyList()))
+        }
     }
 }

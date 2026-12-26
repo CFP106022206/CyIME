@@ -104,6 +104,8 @@ internal class StylusFieldInk(
         fun commit(text: String)
         /** 原地替换刚上屏的文字（仅在核对光标前文本与 [expectedText] 完全一致时执行，绝不误删）。 */
         fun replaceJustCommitted(expectedText: String, replacement: String): Boolean = false
+        /** 认出的字上屏前的写法：中文开着「繁體輸出」时转成正体（同手写板、语音，#1295），其他时候原样。 */
+        fun shown(text: String): String = text
         fun finish()
         fun finishConnectionless(text: CharSequence) { finish() }
         /** 屏幕坐标是否落在当前可见的软键盘/工具栏区域内：若落点在键盘或工具栏上，立即结束输入框直写，绝不当成笔迹。 */
@@ -291,8 +293,12 @@ internal class StylusFieldInk(
         )
     }
 
+    /** 每段的首选连起来，按 [Host.shown] 的写法。 */
+    private fun firstText(segments: List<OverlappedHandwritingRecognizer.Segment>): String =
+        segments.mapNotNull { it.candidates.firstOrNull()?.char }.joinToString("").let { if (it.isEmpty()) it else host.shown(it) }
+
     private fun commitRecognizedSegments(segments: List<OverlappedHandwritingRecognizer.Segment>) {
-        val text = segments.mapNotNull { it.candidates.firstOrNull()?.char }.joinToString("")
+        val text = firstText(segments)
         if (connectionless) {
             if (text.isNotEmpty()) HandwritingTemplates.learnSelection(context, text)
             dismissCorrectionBar()
@@ -312,7 +318,11 @@ internal class StylusFieldInk(
             dismissCorrectionBar()
             if (!hasInk()) finishActiveSession()
         } else {
-            val offer = StylusCorrectionPlanner.buildOffer(segments)
+            val offer = StylusCorrectionPlanner.buildOffer(segments)?.let { raw ->
+                val shownCommitted = host.shown(raw.committed)
+                val shownAlts = raw.alternatives.map { host.shown(it) }.filter { it.isNotEmpty() && it != shownCommitted }.distinct()
+                if (shownAlts.isEmpty()) null else raw.copy(committed = shownCommitted, alternatives = shownAlts)
+            }
             if (offer != null && !hasInk()) {
                 showCorrectionOffer(offer, recognizedInk)
                 val waitMs = if (offer.lowConfidence) FOLLOW_UP_LOW_CONF_MS else FOLLOW_UP_HIGH_CONF_MS
@@ -357,7 +367,7 @@ internal class StylusFieldInk(
             if (!hasInk()) {
                 commitRecognizedSegments(fallbackSegments)
             } else {
-                val text = fallbackSegments.mapNotNull { it.candidates.firstOrNull()?.char }.joinToString("")
+                val text = firstText(fallbackSegments)
                 if (text.isNotEmpty() && !connectionless) {
                     host.commit(text)
                     HandwritingTemplates.learnSelection(context, text)
@@ -368,7 +378,7 @@ internal class StylusFieldInk(
     }
 
     private fun handleInsertTextGesture(resolution: PendingResolution.InsertText) {
-        val text = resolution.segments.mapNotNull { it.candidates.firstOrNull()?.char }.joinToString("")
+        val text = firstText(resolution.segments)
         if (text.isEmpty()) {
             view?.invalidate()
             if (!hasInk()) finishActiveSession()

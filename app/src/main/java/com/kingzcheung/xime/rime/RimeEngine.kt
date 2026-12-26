@@ -36,6 +36,8 @@ data class RimeComposition @JvmOverloads constructor(
     val engineRevision: Long = 0L,
 ) {
     internal var traceEventId: Int = 0
+    /** 九键一整句都是拂动打的字母、左栏空着：停一下由 ImeSessionController 整理，不归 T9InputController。 */
+    internal var t9LettersOnly: Boolean = false
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is RimeComposition) return false
@@ -1491,9 +1493,9 @@ class RimeEngine {
         typoCommit.also { typoCommit = null }?.takeIf { it.text == text }
     }
 
-    fun getOption(option: String): Boolean {
-        if (!nativeHasSession()) return false
-        return nativeGetOption(option)
+    /** 拿锁读：引擎那边打着字也会改这张表，不拿锁读会撞上。只在后台线程调（方案开关的读写都在按键线程或 IO 线程）。 */
+    fun getOption(option: String): Boolean = locked(keepSpeculation = true) {
+        nativeHasSession() && nativeGetOption(option)
     }
 
     fun setPageSize(schemaId: String, pageSize: Int) {
@@ -1858,13 +1860,13 @@ class RimeEngine {
         return nativeGetUserConfigBool(key)
     }
 
-    /** 写 user.yaml 用户状态字符串（auto_save，自动落盘）。 */
+    /** 写 user.yaml 用户状态字符串（和现在不同时当场写盘）。 */
     fun setUserConfigString(key: String, value: String) {
         if (!isInitialized) return
         nativeSetUserConfigString(key, value)
     }
 
-    /** 写 user.yaml 用户状态布尔值（auto_save，自动落盘）。 */
+    /** 写 user.yaml 用户状态布尔值（和现在不同时当场写盘）。 */
     fun setUserConfigBool(key: String, value: Boolean) {
         if (!isInitialized) return
         nativeSetUserConfigBool(key, value)
@@ -2034,6 +2036,8 @@ class RimeEngine {
     private external fun nativeSetNeighborMap(encoded: String)
     private external fun nativeSetTouchCosts(encoded: String)
     private external fun nativeSetT9LeftContext(text: String?)
+    private external fun nativeSetTextAfter(text: String?)
+    private external fun nativeSetTextRemoved(text: String?)
     private external fun nativeGetOption(option: String): Boolean
     private external fun nativeSwitchSchema(schemaId: String): Boolean
     private external fun nativeEnsureT9SchemaPatches(schemaId: String): Boolean
@@ -2203,7 +2207,7 @@ class RimeEngine {
         processed
     }
 
-    /** Text committed before the current T9 composition plus its partial choices; null = unknown. */
+    /** Text committed before the current T9 composition plus its partial choices, and what follows the cursor ([CursorText]); null = unknown. */
     private var t9LeftContext: String? = null
 
     /**
@@ -2212,7 +2216,9 @@ class RimeEngine {
      */
     private fun setLeftContext(text: String?) {
         t9LeftContext = text
-        nativeSetT9LeftContext(text?.let { readText(it.substringAfterLast('\u0000')) })
+        nativeSetT9LeftContext(text?.let { readText(CursorText.before(it).substringAfterLast('\u0000')) })
+        nativeSetTextAfter(text?.let(CursorText::after)?.let(::readText))
+        nativeSetTextRemoved(text?.let(CursorText::removed)?.let(::readText))
     }
 
     internal data class T9KeyResult(
@@ -2283,7 +2289,7 @@ class RimeEngine {
         if (!isCandidateRevisionCurrent(revision) || !isInitialized || !nativeHasSession() || nativeIsMaintaining()) return@locked null
         candidateRevision.incrementAndGet()
         // A partial choice becomes history for the remaining digits (ignored after a full commit).
-        if (text != null) t9LeftContext?.let { setLeftContext(it + text) }
+        if (text != null) t9LeftContext?.let { setLeftContext(CursorText.append(it, text)) }
         val before = nativeGetInput().orEmpty()
         val caretKeys = nativePinyinEditSnapshot().getOrNull(1)?.toIntOrNull()
             ?.takeIf { it < before.length }?.let { codeKeysBefore(before, it) }
@@ -2807,6 +2813,11 @@ class RimeEngine {
         if (!isInitialized || !nativeHasSession()) 0 else nativeT9RefinementState()
     }
 
+    /** 九键左栏空着：没点过读音、没在挑读音。一整句都用拂动打字母时就是这样（ImeSessionController 停一下整理它）。 */
+    internal fun t9LeftPanelIdle(): Boolean = locked(keepSpeculation = true) {
+        isInitialized && nativeHasSession() && nativeT9GetLeftPanelState().orEmpty().let { it.isEmpty() || it.startsWith("IDLE") }
+    }
+
     internal fun refineQueuedT9Result(revision: Long, awaited: Boolean = false): RimeProcessResult? = locked(keepSpeculation = true) {
         if (speculationPending()) return@locked null
         settleSpeculation()
@@ -2861,18 +2872,29 @@ class RimeEngine {
     }
 
     /**
-     * 上一次 [refineOmission] 做到一半给按键让了路，候选还是原来的。来的键要是没改编码，或者它前面还排着空格，
-     * 这一版要再整理。在按键线程上紧接着读。
+     * 上一次 [refineOmission]、[refineWords] 给按键让了路（做到一半来了键，或者下一个键正按着、已先算），候选还是原来的。
+     * 来的键要是没改编码（滑开取消了），或者它前面还排着空格，这一版要再整理。在按键线程上紧接着读。
      */
     @Volatile internal var refinementGaveWay = false
         private set
 
     /** 只按前面已经上屏的字重新挑一次首选（一个字词、两三个字的词），不查漏键和打反；[refineOmission] 里已经包含它。 */
-    internal fun refineWords(revision: Long): Boolean = refine(revision) { nativeRefineWords() }
+    internal fun refineWords(revision: Long): Boolean {
+        refinementGaveWay = false
+        return refine(revision) { nativeRefineWords() }
+    }
+
+    /**
+     * 撤掉按下时先算、又没成点按的键（滑开取消了）。先算的键平时等下一次碰引擎才撤，可停一下的整理特意不撤它，
+     * 就一直等着。只在手指都抬了、没有排着的键时叫：真点按的那一下这时已经排在前面处理完了。撤错了也只是抬手时重算。
+     */
+    @androidx.annotation.WorkerThread
+    internal fun settleAbandonedKey() = locked { }
 
     private inline fun refine(revision: Long, crossinline native: () -> Boolean): Boolean = locked(keepSpeculation = true) {
         // 停顿补算撞上刚按下、已先算的键（12-08）：不补了，否则先算的结果被撤掉、这一键抬手时还要等补算和重算。
-        if (speculationPending()) return@locked false
+        // 记下来，停一下再问：手指还按着的等它抬起，滑开取消了的由调用方先撤掉（[settleAbandonedKey]）。
+        if (speculationPending()) { refinementGaveWay = true; return@locked false }
         settleSpeculation()
         if (!isCandidateRevisionCurrent(revision) || !isInitialized || !nativeHasSession() || nativeIsMaintaining())
             return@locked false

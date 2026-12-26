@@ -37,6 +37,9 @@ t9:
   # 模糊音全开时，按出的一个键先当声母、再按模糊音换成另一个声母（3 当 f 再当 h），这样读出的词每处扣 6。
   # 打全的模糊音（si 当 shi）不扣。2026-11-29：我今天发烧了额 成了 我今天发烧了好。
   fuzzy_initial_penalty: 6.0
+  # 儿化只打一个 r 的两字词（事儿、玩儿）单独打时（整串按键就是它）扣这么多，和只打声母的一样价：同样的键更常是最后一个字
+  # 只打了声母的常用词（7447 视频、9267 晚上，付 spelling_penalty），谁更常用谁在前。写在句子里不扣。0 为不扣。
+  erhua_alone_cost: 5.0
   word_penalty: 8.0
   # 最后一个音节还没打完（542 是 jia，也是 jian、jiang、jiao 的开头）：整句在最后几个音节里另查一次补全的音节，补全的词按打完了算
   # 词组模型分数，每少打一个键扣这么多（自然对数）。从第一个键起的词要三个音节以上（一段时间），两个音节的（打完 shijia 要的是史嘉）不补。
@@ -69,8 +72,9 @@ t9:
   search_tried: 16
   search_beside: 16
   # 一句里夹着简拼（ws 为什么、最后一个字只打声母），见 pinyin_14jian.schema.yaml 的 shorthand_word。九键打全的句子一句没变，扣得少。
+  # shorthand_tail 2 → 0（2026-12-26）：同 14 键，最后一个字还没打完的不扣。
   shorthand_word: 2
-  shorthand_tail: 2
+  shorthand_tail: 0
   # 2026-12-22 一个词一个词打的时候，停一下后用整句重排那个小模型按前面已经上屏的字（最多 16 个）重挑首选。以前这个模型
   # 只在四个字以上的整句里挑，单打一个词只看词频和前面两个词。在光标前有汉字、打的是三个字以内的词时才算，句首不动
   # （没有前文时模型帮不上忙）。分数 = 词库常用度（含学过的）+ 词组模型说接在前文后多像 + 这个模型的分数 × 0.75，
@@ -100,7 +104,7 @@ t9:
   pause_slip_weight: 3.0
   pause_slip_margin: 6.0
   pause_slip_cut_margin: 2.0
-  # 停一下再试漏了一个键、多了一个键、两个键打反（translator/cyime_pause_edit_cost），一句最多一处。照键读得越通顺越不信：
+  # 停一下再试漏了一个键、多了一个键、两个键打反（translator/cyime_pause_edit_cost），一句最多两处。照键读得越通顺越不信：
   # 每个音节比 pause_edit_reads 好 1（ln）多扣 pause_edit_doubt。
   pause_edit_reads: -14.0
   pause_edit_doubt: 1.0
@@ -188,6 +192,9 @@ t9:
   # 少见读音扣分（cyime_readings.txt，构建时由词库生成）：词组模型只给字词打分，不分读音，
   # 所以“的”按 di（目的）读也照样高分，打 momodi 出“默默的”而不是“默默地”。这里按词库里各读音的频率比扣分。
   reading_table: cyime_readings
+  # 2026-12-25 姓后面跟着常见的名（张 + 心怡、刘 + 昊天）按「人名」这一类算分：词组模型没见过这个人，原来宁可拼成一句不通的话。
+  # 只有姓、名各一张表，没有整个的人名（librime-t9/src/person_names.h）。不写 = 不用。
+  person_names: cyime_given_names
   # 适应元书输入法的配置，是否显示 rime 中原始的预编辑文本，默认为 true
   # true: 对 preedit 不做处理，显示 rime 返回的原始 preedit 值。
   #       如果想通过 lua 自己调整 preedit 的显示，可以设置为 true。
@@ -325,6 +332,10 @@ speller:
     # 全是大写字母的缩写（PPT、DDL、GMAT）不收：九键上它们的键和日常拼音重得太多，云端回放会在别的句子里冒出来
     # （说好把东西放在礼宾部 → 放在家GMAT，后来 的第三位出 INTJ）；缩写单独打照旧从英文表出。
     - derive/^(AAAji|AAba|AAzhi|ABxing|ADgai|AIman|ATMji|AVnv|Aban|Abei|Achu|Adian|Adong|Aji|Akou|Akuan|Amian|Apian|Aping|Aqu|Axing|Azhao|Azu|Azuo|BBji|BPji|Bban|Bchao|Bchu|Bdian|Bdong|Bge|Bji|Bmian|Bqu|Bxing|Bzhan|Bzu|Bzuo|Cban|Cbei|Cchu|Cdong|Cji|Ckou|Clou|Cluo|Cpan|Cqu|Cxing|Cyu|Czhao|Czu|Czuo|DNAjian|Dban|Dbei|Dchu|Ddong|Dji|Dkou|Dlou|Dmian|Dpan|Dqu|Dzhao|Dzu|Dzuo|Equ|Exing|Fbei|Fqu|Gdian|IPdi|IPka|IThang|Kfen|Kge|Kjin|Lma|Mma|Mxi|Nbian|Nci|Nduo|Nka|Nnian|OKa|OKbu|OKla|OKle|OKma|OKme|OKya|Oxing|PCban|PCduan|Ptu|Pyi|Pzhan|QQfei|QQhao|QQkong|QQqun|QQyin|Qban|Qbi|Qtan|Qwo|Rji|SDka|SIMka|Sji|Sma|Sxing|TVban|Ttai|Txi|Txing|Txu|UUyuan|Udun|Upan|Uxing|VIPhui|Vguai|Vling|Vzi|Xdang|Xguang|Xjiao|Xran|Xshe|Xzhan|Xzhou|Yran|Yzhou|Zzhou)$/\L$1/
+    # 儿化只打一个 r（这儿 zher = 9437），见 build-logic 的 cyime_erhua。写 abbrev 不写 derive：947 能读成 yir 时，
+    # 首字母读法（一个人、应该是）照留；三个键以上的这种拼写引擎当打全的算（Syllabifier::IsWholeMixedSpan）。
+    - abbrev/^-(.+)$/$1r/
+    - erase/^[-=].*$/
     # 九宫格数字映射（derive 创建双向映射：数字↔字母）
     - derive/[abc]/2/
     - derive/[def]/3/
@@ -354,13 +365,16 @@ translator:
   cyime_touch_border_on_pause: 4.7
   # 停一下再试漏了一个键、多了一个键、两个键打反（2026-12-25），一处当成落点代价这么多（ln）。只影响整句。
   cyime_pause_edit_cost: 4.6
+  # 两个键打反单独定价（2026-12-26）：漏掉的键可能是任何一个，打反每处只有一种，便宜一些也不误伤。跨在两个字中间的也认。
+  cyime_pause_swap_cost: 3.0
   cyime_extra_letter_correction: true
   cyime_transposition_correction: true
   cyime_max_word_corrections: 1
   cyime_corrected_word_min_syllables: 2
   spelling_hints: 100
   always_show_comments: true
-  comment_format: []
+  comment_format:
+    - xform/(^| )-([a-z]+)/$1$2r/   # 儿化的音节写作 -hui，给人看的是 huir
   preedit_format:
     - xlit/ABCDEFGHIJKLMNOPQRSTUVWXYZ/abcdefghijklmnopqrstuvwxyz/
 
