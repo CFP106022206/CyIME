@@ -247,10 +247,11 @@ internal class KeyGapLightField {
     private val bands = ArrayList<Band>()
     private val ring = Path()
 
-    /** 按住一个有长按的键：线沿它的键边走一圈，[durationNanos] 走满（就是长按生效的那一刻）。 */
+    /** 按住一个有长按的键：键帽外轮廓从内向外对称增宽，[durationNanos] 铺满键缝（就是长按生效的那一刻）。 */
     private class Hold(
         val token: Any,
         val left: Float, val top: Float, val right: Float, val bottom: Float,
+        val capLeft: Float, val capTop: Float, val capRight: Float, val capBottom: Float,
         val durationNanos: Long,
     ) {
         var start = -1L
@@ -570,9 +571,15 @@ internal class KeyGapLightField {
         val net = ensureNet() ?: return
         val key = netKeys[token] ?: return
         if (!net.has(key)) return
+        val base = key * 4
+        if (base + 3 >= caps.size) return
         holdEnd(token)
         if (holds.size >= GAP_LIGHT_MAX_PULSES) holds.removeAt(0)
-        holds += Hold(token, net.left(key), net.top(key), net.right(key), net.bottom(key), millis * 1_000_000L)
+        holds += Hold(
+            token, net.left(key), net.top(key), net.right(key), net.bottom(key),
+            caps[base], caps[base + 1], caps[base + 2], caps[base + 3],
+            millis * 1_000_000L,
+        )
         running = true
         stamp.intValue++
     }
@@ -702,8 +709,10 @@ internal class KeyGapLightField {
             if (config.style != KeyGapLightStyle.TRACE) drawPulses(config, color, line, lineAcross, lineAlong)
         }
         if (config.style == KeyGapLightStyle.TRACE) drawPulses(config, color, line, lineAcross, lineAlong)
-        // 长按进度的线压在键格的边上，本来就在键缝里，不用裁。
-        if (holds.isNotEmpty()) drawHolds(config, color, lineAcross, lineAlong)
+        // 长按进度的轮廓从键帽边缘往外增宽到整条键缝：键帽半透明时裁到键缝里，不透到相邻键帽底下。
+        if (holds.isNotEmpty()) {
+            if (translucentCaps) clipPath(gapMask()) { drawHolds(config, color) } else drawHolds(config, color)
+        }
         // 移光标的轨道横穿整排、光柱竖穿整块键盘，会经过键帽底下和没有键的空当（第二排两头）。
         // 不管键帽透不透明都裁到键缝里：光柱停在空当上时不会亮出一整块。
         if (ticks.isNotEmpty() || beadState != BEAD_OFF) clipPath(gapMask()) { drawBead(config, color, lineAlong) }
@@ -757,42 +766,37 @@ internal class KeyGapLightField {
         fill(beadX - bead, beadY - gapY, beadX + bead, beadY + gapY, color, strong * fade)
     }
 
-    /** 长按进度：从键的上边正中出发，顺时针沿键边走，走过的部分是实的。 */
-    private fun DrawScope.drawHolds(config: KeyGapLightConfig, color: Color, lineAcross: Float, lineAlong: Float) {
-        if (lineAcross < .5f && lineAlong < .5f) return
-        val h = lineAcross / 2f
-        val v = lineAlong / 2f
+    /** 长按进度：以键帽外沿为内边，四面与四角同心对称向外增宽，走满正好铺满周围键缝。 */
+    private fun DrawScope.drawHolds(config: KeyGapLightConfig, color: Color) {
+        val maxGrowX = gapX * 2f
+        val maxGrowY = gapY * 2f
+        if (maxGrowX < .25f && maxGrowY < .25f) return
+        val innerRadius = CornerRadius(cornerRadius)
+        val alpha = config.brightness.coerceIn(0f, 1f)
         for (index in holds.indices) {
             val hold = holds[index]
             val elapsed = if (hold.start < 0L) 0L else now - hold.start
-            val width = hold.right - hold.left
-            val height = hold.bottom - hold.top
-            var left = (elapsed.toFloat() / hold.durationNanos).coerceIn(0f, 1f) * 2f * (width + height)
-            if (left <= 0f) continue
-            val middle = (hold.left + hold.right) / 2f
-            // 上边右半段：从正中往右。
-            var piece = min(left, width / 2f)
-            block(middle, hold.top - h, middle + piece + if (piece >= width / 2f) v else 0f, hold.top + h, color, config.brightness, vertical = false)
-            left -= width / 2f
-            if (left <= 0f) continue
-            // 右边：从上往下。
-            piece = min(left, height)
-            block(hold.right - v, hold.top + h, hold.right + v, hold.top + piece + if (piece >= height) h else 0f, color, config.brightness, vertical = true)
-            left -= height
-            if (left <= 0f) continue
-            // 下边：从右往左。
-            piece = min(left, width)
-            block(hold.right - piece - if (piece >= width) v else 0f, hold.bottom - h, hold.right - v, hold.bottom + h, color, config.brightness, vertical = false)
-            left -= width
-            if (left <= 0f) continue
-            // 左边：从下往上。
-            piece = min(left, height)
-            block(hold.left - v, hold.bottom - piece - if (piece >= height) h else 0f, hold.left + v, hold.bottom - h, color, config.brightness, vertical = true)
-            left -= height
-            if (left <= 0f) continue
-            // 上边左半段：从左往正中。
-            piece = min(left, width / 2f)
-            block(hold.left + v, hold.top - h, hold.left + piece, hold.top + h, color, config.brightness, vertical = false)
+            val progress = (elapsed.toFloat() / hold.durationNanos).coerceIn(0f, 1f)
+            if (progress <= 0f) continue
+            val growX = gapLightHoldGrow(progress, maxGrowX)
+            val growY = gapLightHoldGrow(progress, maxGrowY)
+            if (growX < .25f && growY < .25f) continue
+            val outerRadius = CornerRadius(
+                gapLightHoldOuterRadius(cornerRadius, growX),
+                gapLightHoldOuterRadius(cornerRadius, growY),
+            )
+            ring.rewind()
+            ring.fillType = PathFillType.EvenOdd
+            ring.addRoundRect(RoundRect(
+                hold.capLeft - growX, hold.capTop - growY,
+                hold.capRight + growX, hold.capBottom + growY,
+                outerRadius,
+            ))
+            ring.addRoundRect(RoundRect(
+                hold.capLeft, hold.capTop, hold.capRight, hold.capBottom,
+                innerRadius,
+            ))
+            drawPath(ring, color, alpha = alpha)
         }
     }
 
