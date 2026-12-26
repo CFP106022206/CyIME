@@ -744,7 +744,7 @@ void T9PreferShorthand(const T9ScriptQuery& q, const T9ScriptOptions& o, T9Short
   if (T9SecondWanted(o.t9_sentence_model_))
     T9KeepLearnedFromSecond(learned, texts, winner,
                             [&](size_t j) -> const vector<DictEntry>& { return read[j]->components(); }, &gains, &kept,
-                            T9TextRemovedAt(context));
+                            T9TextRemovedAt(context), !(o.t9_learned_evidence_prior_ > 0));
   winner = T9ChooseWithSecond(o.t9_sentence_model_, context, texts, gains, kept, winner);
   made->lead = lead->text();
   made->first = winner ? read[winner] : nullptr;
@@ -968,7 +968,7 @@ bool T9DecodeJoint(const T9ScriptQuery& q, const T9ScriptOptions& o, bool (*is_n
         if (T9SecondWanted(o.t9_sentence_model_))
           T9KeepLearnedFromSecond(learned_context, texts, winner_j,
                                   [&](size_t j) -> const vector<DictEntry>& { return paths[indices[j]].sentence.components(); },
-                                  &gains, &learned, legacy_learned_out, T9TextRemovedAt(kv_ctx));
+                                  &gains, &learned, T9TextRemovedAt(kv_ctx), legacy_learned_out);
         winner_j = T9ChooseWithSecond(o.t9_sentence_model_, kv_ctx, texts, gains, learned, winner_j);
       }
       const double top_anchor = order[0].second;

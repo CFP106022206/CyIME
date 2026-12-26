@@ -89,7 +89,7 @@ inline int T9SecondLearnedMode() {
 template <class Components>
 void T9KeepLearnedFromSecond(const cyime::LearnedContext* learned_context, const vector<string>& texts, size_t win,
                              Components components, vector<double>* gains, vector<char>* learned,
-                             bool legacy_learned_out = false, const string& removed = string()) {
+                             const string& removed = string(), bool legacy_learned_out = false) {
   // A sentence just deleted here (T9SetTextRemoved): the user does not hold on to it.
   const int mode = T9SecondLearnedMode();
   // Graded protection (P0-1): a single accidental commit_count > 0 does not grant absolute veto over Second Opinion;
