@@ -1,12 +1,13 @@
 package com.kingzcheung.xime.ui.keyboard
 
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-
-import com.kingzcheung.xime.ui.common.wheelPages
+import android.graphics.Paint
 import android.widget.Toast
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -26,9 +27,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -52,10 +58,14 @@ import com.kingzcheung.xime.data.EmojiCategory
 import com.kingzcheung.xime.data.EmojiData
 import com.kingzcheung.xime.data.ExpressionPanelMemory
 import com.kingzcheung.xime.data.RecentUsageStore
+import com.kingzcheung.xime.keyboard.KeyboardDimensions
 import com.kingzcheung.xime.plugin.ExtensionManager
 import com.kingzcheung.xime.plugin.core.api.PluginResultItem
-import com.kingzcheung.xime.ui.common.CompactMenuStyle
+import com.kingzcheung.xime.ui.common.wheelPages
+import com.kingzcheung.xime.ui.theme.CyMotion
+import com.kingzcheung.xime.ui.theme.LocalKeyboardPalette
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -101,7 +111,7 @@ fun EmojiKeyboardLayout(
                 if (faces) KaomojiKeyboard(onEmojiSelect, textColor = textColor, accentColor = accentColor,
                     onCategoryFeedback = onHapticFeedback, picked = pickedKaomoji,
                     onAddPersonalKaomoji = onAddPersonalKaomoji)
-                else EmojiContent(onEmojiSelect, onImageEmojiSelect, backgroundColor, textColor,
+                else EmojiContent(onEmojiSelect, onImageEmojiSelect, backgroundColor, keyBgColor, textColor,
                     accentColor, onHapticFeedback, onOpenSearch, onBack)
             }
             Column(Modifier.width(actionWidth).fillMaxHeight().testTag("expression-actions")) {
@@ -164,6 +174,7 @@ private fun EmojiContent(
     onEmojiSelect: (String) -> Unit,
     onImageEmojiSelect: ((String) -> Unit)?,
     backgroundColor: Color,
+    keyBgColor: Color,
     textColor: Color,
     accentColor: Color,
     onHapticFeedback: (() -> Unit)?,
@@ -326,7 +337,12 @@ private fun EmojiContent(
                                             val panel = panelCoords[0]
                                             if (panel != null && panel.isAttached && cell.isAttached) {
                                                 onHapticFeedback?.invoke()
-                                                tonePicker = SkinTonePicker(tones, panel.localBoundingBoxOf(cell, false))
+                                                val initialIndex = tones.indexOf(emoji).coerceAtLeast(0)
+                                                tonePicker = SkinTonePicker(
+                                                    variants = tones,
+                                                    anchor = panel.localBoundingBoxOf(cell, false),
+                                                    selectedIndex = initialIndex,
+                                                )
                                             }
                                         } })
                                 }
@@ -338,40 +354,258 @@ private fun EmojiContent(
             }
         }
     }
-    tonePicker?.let { picker ->
-        SkinTonePickerOverlay(picker, onPick = { emoji ->
-            tonePicker = null
+    SkinTonePickerOverlay(
+        picker = tonePicker,
+        backgroundColor = backgroundColor,
+        keyBgColor = keyBgColor,
+        textColor = textColor,
+        accentColor = accentColor,
+        onPick = { index, emoji ->
             recordRecent(emoji)
+            // 锁定在表情页（returnAfterPick = false）时保持肤色气泡打开，便于连续点按同肤色或多肤色；
+            // 解锁（选完回打字键盘）时随面板一并关闭。
+            tonePicker = if (returnAfterPick) null else tonePicker?.copy(selectedIndex = index)
             pick(emoji)
-        }, onDismiss = { tonePicker = null })
-    }
+        },
+        onDismiss = { tonePicker = null },
+    )
 }
 
-private data class SkinTonePicker(val variants: List<String>, val anchor: Rect)
+private data class SkinTonePicker(
+    val variants: List<String>,
+    val anchor: Rect,
+    val selectedIndex: Int = 0,
+)
 
-/** 肤色条：盖在表情面板上，点条外任何地方只关闭，不会顺手打出下面的表情。 */
+private class SkinToneBubbleMotion(initialIndex: Int) {
+    val highlight = Animatable(initialIndex.toFloat())
+    val reveal = Animatable(0f)
+    val appear = Animatable(0f)
+    val exit = Animatable(1f)
+}
+
+/**
+ * 肤色选择气泡：与键盘长按气泡共用三层圆胶囊视觉与动效（压暗遮罩 + 50dp 抬升全圆角胶囊 + 实心主题强调色圆盘）。
+ * 锁定在表情页时点选肤色保持气泡打开以支持连点，点胶囊外任何地方只关闭，不会顺手打出下面的表情。
+ */
 @Composable
-private fun SkinTonePickerOverlay(picker: SkinTonePicker, onPick: (String) -> Unit, onDismiss: () -> Unit) {
-    val colors = keyboardCardColors()
+private fun SkinTonePickerOverlay(
+    picker: SkinTonePicker?,
+    backgroundColor: Color,
+    keyBgColor: Color,
+    textColor: Color,
+    accentColor: Color,
+    onPick: (Int, String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val live = picker != null
+    val sessionKey = picker?.let { it.variants to it.anchor }
+    val motion = if (picker != null) remember(sessionKey) {
+        SkinToneBubbleMotion(picker.selectedIndex)
+    } else null
+    val retained = remember { arrayOfNulls<Any>(2) }
+    var exitDone by remember { mutableStateOf(true) }
+    if (picker != null) {
+        retained[0] = picker
+        retained[1] = motion
+    }
+    if (motion != null) {
+        LaunchedEffect(motion) {
+            launch { motion.appear.animateTo(1f, CyMotion.enter()) }
+            motion.reveal.animateTo(1f, CyMotion.pop())
+        }
+        val targetIndex by rememberUpdatedState(picker?.selectedIndex)
+        LaunchedEffect(motion) {
+            snapshotFlow { targetIndex }.collect { index ->
+                if (index != null) launch { motion.highlight.animateTo(index.toFloat(), CyMotion.move()) }
+            }
+        }
+    }
+    LaunchedEffect(live) {
+        if (live) {
+            exitDone = false
+            return@LaunchedEffect
+        }
+        val last = retained[1] as? SkinToneBubbleMotion
+        if (!exitDone && last != null) {
+            last.exit.animateTo(0f, CyMotion.exit(CyMotion.EXIT_FAST))
+        }
+        retained[0] = null
+        retained[1] = null
+        exitDone = true
+    }
+
+    val shown = picker ?: (retained[0] as? SkinTonePicker)?.takeIf { !exitDone }
+    val shownMotion = motion ?: (retained[1] as? SkinToneBubbleMotion)?.takeIf { !exitDone }
+    if (shown == null || shownMotion == null) return
+
+    val palette = LocalKeyboardPalette.current
+    val isDark = textColor.luminance() > 0.5f
+    val rawSurface = if (keyBgColor.alpha < 0.85f && palette != null) palette.function else keyBgColor
+    val capsuleSurface = resolveLongPressCapsuleSurface(rawSurface, palette?.surface ?: backgroundColor, isDark)
+    val highlightAccent = resolveLongPressAccentColor(palette?.accent ?: accentColor, capsuleSurface, isDark)
+    val surfaceArgb = capsuleSurface.toArgb()
+    val accentArgb = highlightAccent.toArgb()
+    val borderArgb = if (isDark) android.graphics.Color.argb(0x22, 0xFF, 0xFF, 0xFF)
+        else android.graphics.Color.argb(0x16, 0x00, 0x00, 0x00)
+    val shadowColorArgb = android.graphics.Color.argb(0x46, 0, 0, 0)
+    val maxScrim = if (isDark) 0.30f else 0.14f
+
+    val fillPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
+    val strokePaint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE } }
+    val discPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
+
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val cardPadding = 4.dp
-        val fitWidth = (maxWidth - cardPadding * 2) / picker.variants.size
-        val itemSize = with(density) { picker.anchor.height.toDp() }.coerceIn(40.dp, 56.dp).coerceAtMost(fitWidth)
-        val anchor = picker.anchor
+        val count = shown.variants.size.coerceAtLeast(1)
+        val bodyHeight = KeyboardDimensions.BubbleHeightDown
+        val edgeMargin = KeyboardKeyMetrics.LongPressMenuMargin
+        val availableWidth = (maxWidth - edgeMargin * 2).coerceAtLeast(bodyHeight)
+        val cellWidth = minOf(44.dp, ((availableWidth - 6.dp) / count).coerceAtLeast(24.dp))
+        // 首尾格中心与胶囊两端半圆圆心（bodyHeight / 2）精确同心：pad + cellWidth / 2 == bodyHeight / 2
+        val idealPad = maxOf(3.dp, (bodyHeight - cellWidth) / 2)
+        val maxPad = ((availableWidth - cellWidth * count) / 2).coerceAtLeast(2.dp)
+        val capsulePad = minOf(idealPad, maxPad)
+        val cardWidth = cellWidth * count + capsulePad * 2
+        val emojiFontSp = (minOf(bodyHeight, cellWidth).value * 0.50f).coerceIn(17f, 23f).sp
+
+        val anchor = shown.anchor
+        val cardWidthPx = with(density) { cardWidth.toPx() }
+        val cardHeightPx = with(density) { bodyHeight.toPx() }
+        val gapPx = with(density) { 8.dp.toPx() }
+        val edgePx = with(density) { edgeMargin.toPx() }
+        val shadowRadiusPx = with(density) { 8.dp.toPx() }
+        val strokeWidthPx = with(density) { 1.dp.toPx() }.coerceAtLeast(1f)
+        val padPx = with(density) { capsulePad.toPx() }
+        val cellWidthPx = with(density) { cellWidth.toPx() }
+
+        val placedCardLeft = remember { mutableFloatStateOf(0f) }
+
         Layout(content = {
-            Box(Modifier.fillMaxSize().testTag("emoji-skin-tone-dismiss")
-                .pointerInput(Unit) { detectTapGestures { onDismiss() } })
-            Row(Modifier.shadow(CompactMenuStyle.Elevation, CompactMenuStyle.Shape)
-                .clip(CompactMenuStyle.Shape).background(colors.card)
-                .pointerInput(Unit) { detectTapGestures { } }
-                .testTag("emoji-skin-tones").padding(cardPadding)) {
-                picker.variants.forEachIndexed { index, variant ->
-                    Box(Modifier.size(itemSize).clip(RoundedCornerShape(8.dp))
-                        .clickable { onPick(variant) }.testTag("emoji-skin-tone:$index"),
-                        contentAlignment = Alignment.Center) {
-                        Text(variant, fontSize = (itemSize.value * 0.55f).coerceIn(20f, 32f).sp,
-                            textAlign = TextAlign.Center)
+            // 第 1 层：压暗遮罩（同键盘长按气泡），仅在打开期间拦截外侧点击关闭，淡出中不阻挡网格。
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .drawBehind {
+                        val a = maxScrim * (shownMotion.appear.value * shownMotion.exit.value).coerceIn(0f, 1f)
+                        if (a > 0.002f) drawRect(Color.Black.copy(alpha = a))
+                    }
+                    .then(
+                        if (live) Modifier
+                            .testTag("emoji-skin-tone-dismiss")
+                            .pointerInput(Unit) { detectTapGestures { onDismiss() } }
+                        else Modifier
+                    )
+            )
+            // 第 2 层（抬升全圆角胶囊）+ 第 3 层（实心主题强调色圆盘）
+            Box(
+                Modifier
+                    .size(cardWidth, bodyHeight)
+                    .then(if (live) Modifier.testTag("emoji-skin-tones") else Modifier)
+                    .drawBehind {
+                        val alpha = (shownMotion.appear.value * shownMotion.exit.value).coerceIn(0f, 1f)
+                        if (alpha <= 0f) return@drawBehind
+                        val reveal = shownMotion.reveal.value.coerceIn(0f, 1f)
+                        val startWidth = minOf(size.height, size.width)
+                        val anchorCenterInCard = (anchor.center.x - placedCardLeft.floatValue)
+                            .coerceIn(0f, size.width)
+                        val startCenter = bubbleRevealStartCenter(anchorCenterInCard, 0f, size.width, startWidth)
+                        val bodyLeft = startCenter - startWidth / 2f + (0f - (startCenter - startWidth / 2f)) * reveal
+                        val bodyRight = startCenter + startWidth / 2f + (size.width - (startCenter + startWidth / 2f)) * reveal
+                        val radius = size.height / 2f
+
+                        fun fadeArgb(argb: Int, factor: Float): Int =
+                            if (factor >= 1f) argb
+                            else (argb and 0x00FFFFFF) or ((((argb ushr 24) * factor).toInt().coerceIn(0, 255)) shl 24)
+
+                        drawIntoCanvas { canvas ->
+                            val nc = canvas.nativeCanvas
+                            fillPaint.color = fadeArgb(surfaceArgb, alpha)
+                            fillPaint.setShadowLayer(
+                                shadowRadiusPx * 0.75f,
+                                0f,
+                                shadowRadiusPx * 0.22f,
+                                fadeArgb(shadowColorArgb, alpha),
+                            )
+                            nc.drawRoundRect(bodyLeft, 0f, bodyRight, size.height, radius, radius, fillPaint)
+
+                            val halfStroke = strokeWidthPx / 2f
+                            strokePaint.strokeWidth = strokeWidthPx
+                            strokePaint.color = fadeArgb(borderArgb, alpha)
+                            val strokeR = (radius - halfStroke).coerceAtLeast(0f)
+                            nc.drawRoundRect(
+                                bodyLeft + halfStroke,
+                                halfStroke,
+                                bodyRight - halfStroke,
+                                size.height - halfStroke,
+                                strokeR,
+                                strokeR,
+                                strokePaint,
+                            )
+
+                            val itemsAlpha = alpha * ((reveal - 0.30f) / 0.70f).coerceIn(0f, 1f)
+                            if (itemsAlpha > 0.002f) {
+                                nc.save()
+                                nc.clipRect(bodyLeft, 0f, bodyRight, size.height)
+                                val pos = shownMotion.highlight.value.coerceIn(0f, (count - 1).toFloat())
+                                val discRadius = minOf(size.height * 0.38f, cellWidthPx * 0.46f)
+                                discPaint.color = fadeArgb(accentArgb, itemsAlpha)
+                                nc.drawCircle(
+                                    padPx + (pos + 0.5f) * cellWidthPx,
+                                    size.height / 2f,
+                                    discRadius,
+                                    discPaint,
+                                )
+                                nc.restore()
+                            }
+                        }
+                    }
+                    .then(
+                        if (live) Modifier.pointerInput(Unit) { detectTapGestures { } }
+                        else Modifier
+                    )
+            ) {
+                Row(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = capsulePad),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    shown.variants.forEachIndexed { index, variant ->
+                        val presses = remember(sessionKey, index) { MutableInteractionSource() }
+                        val pressed by presses.collectIsPressedAsState()
+                        Box(
+                            Modifier
+                                .width(cellWidth)
+                                .fillMaxHeight()
+                                .then(
+                                    if (live) Modifier
+                                        .clickable(
+                                            interactionSource = presses,
+                                            indication = null,
+                                            onClick = { onPick(index, variant) },
+                                        )
+                                        .testTag("emoji-skin-tone:$index")
+                                    else Modifier
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = variant,
+                                fontSize = emojiFontSp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.graphicsLayer {
+                                    val alpha = (shownMotion.appear.value * shownMotion.exit.value).coerceIn(0f, 1f)
+                                    val reveal = shownMotion.reveal.value.coerceIn(0f, 1f)
+                                    val itemsAlpha = alpha * ((reveal - 0.30f) / 0.70f).coerceIn(0f, 1f)
+                                    val emphasis = (1f - abs(shownMotion.highlight.value - index)).coerceIn(0f, 1f)
+                                    val scale = (1f + 0.12f * emphasis) * (if (pressed) 0.88f else 1f)
+                                    this.alpha = itemsAlpha
+                                    scaleX = scale
+                                    scaleY = scale
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -379,12 +613,16 @@ private fun SkinTonePickerOverlay(picker: SkinTonePicker, onPick: (String) -> Un
             val width = constraints.maxWidth
             val height = constraints.maxHeight
             val scrim = measurables[0].measure(Constraints.fixed(width, height))
-            val card = measurables[1].measure(constraints.copy(minWidth = 0, minHeight = 0))
-            val gap = 4.dp.roundToPx()
-            val x = (anchor.center.x - card.width / 2f).roundToInt()
-                .coerceIn(0, (width - card.width).coerceAtLeast(0))
-            val above = anchor.top - gap - card.height
-            val y = (if (above >= 0f) above else anchor.bottom + gap).roundToInt()
+            val card = measurables[1].measure(
+                Constraints.fixed(cardWidthPx.roundToInt().coerceAtMost(width), cardHeightPx.roundToInt().coerceAtMost(height))
+            )
+            val edge = edgePx.roundToInt()
+            val maxX = (width - card.width - edge).coerceAtLeast(0)
+            val minX = edge.coerceAtMost(maxX)
+            val x = (anchor.center.x - card.width / 2f).roundToInt().coerceIn(minX, maxX)
+            placedCardLeft.floatValue = x.toFloat()
+            val above = anchor.top - gapPx - card.height
+            val y = (if (above >= 0f) above else anchor.bottom + gapPx).roundToInt()
                 .coerceIn(0, (height - card.height).coerceAtLeast(0))
             layout(width, height) {
                 scrim.place(0, 0)
