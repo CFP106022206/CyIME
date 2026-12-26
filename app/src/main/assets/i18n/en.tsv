@@ -5766,3 +5766,86 @@ Qwen3-ASR 0.6B · 录音和字幕精修	Qwen3-ASR 0.6B · Refines recordings and
 候选显示全部表情	All emoji in candidates
 包含非常用及更多新表情（如 🧋、🕴）；关闭时只出常用表情	Include less common and more emoji (e.g. 🧋, 🕴); off shows common emoji only
 要先打开「候选里显示表情」	Turn on “Emoji in candidates” first
+识别方式	Recognition
+文字格式	Text formatting
+联网与隐私	Network & privacy
+仅在本机处理	On-device only
+本机识别 · 在线校正	On-device ASR · Online correction
+在线语音已开启	Online speech enabled
+在线识别与校正已开启	Online speech & correction enabled
+语音输入已关闭	Voice input off
+全部自动	All automatic
+全部手动	All manual
+{0}手动 · 其余自动	{0} manual · others auto
+{0} 种语言手动	{0} languages manual
+手动指定	Manual selection
+选择后，下次说话生效	Applies next time you speak
+自动选择	Automatic selection
+当前使用 {0}	Currently using {0}
+下载下方语音包后自动选用最优方案	Download a voice pack below to select the best scheme automatically
+已手动指定 · {0}	Manual · {0}
+识别方案	Scheme
+错字率	CER
+耗时 / 秒	Time / s
+未下载 · 点击下载并选用	Not downloaded · Tap to download & select
+可下载的语音包	Available speech packs
+自动选择的依据	How automatic selection works
+当前自动方案为 {0}。	Current automatic scheme: {0}.
+系统根据本机已下载的语音包与公开测试集的实测表现自动选择方案；手动指定后，该语言将固定使用所选方案。	Chooses a scheme automatically based on downloaded voice packs and benchmark accuracy; once specified manually, this language keeps your selection.
+公开录音与人工稿对照。耗时为处理 1 秒语音所需的秒数，— 表示未测。	Measured against human transcripts on public recordings. Time is compute seconds per 1 s of speech; — means unmeasured.
+录音转写	Audio transcription
+实时字幕	Live captions
+收音与输入	Microphone & input
+收音与连续说话	Microphone & continuous speech
+默认收音	Default mic
+蓝牙收音	Bluetooth mic
+自动复听	Auto re-listen
+不复听	No re-listen
+始终复听	Always re-listen
+仅在测试表现更优、设备算力足够且模型已下载时使用	Used only when benchmarks improve, the device can keep up, and the model is downloaded
+只做首轮识别，不调用精修模型复听	Single pass only, without refinement re-listening
+每次均使用精修模型额外识别一遍	Always run an extra refinement pass
+每次均额外识别一遍（需先下载精修模型）	Always run an extra pass (download refinement model first)
+整段精修	Full-segment refinement
+精修模型已下载	Refinement model ready
+精修模型未下载	Refinement model not downloaded
+实时字幕已启用精修	Caption refinement active
+实时字幕默认不使用精修	Captions skip refinement by default
+对比复听前后的错字率与耗时	Compare CER & compute time before and after re-listening
+每秒语音耗时	Compute time per 1 s audio
+标点与空格	Punctuation & spacing
+自动标点	Auto punctuation
+仅加空格	Spaces only
+效果预览	Live preview
+自动排版	Auto formatting
+保留哪些标点	Punctuation to keep
+只在没有标点的停顿处加空格	Insert spaces only at pauses without punctuation
+仅影响整段话的最后一个标点	Affects only the final punctuation mark of an utterance
+使用阿拉伯数字	Use Arabic numerals
+三百二十五 → 325	Three hundred twenty-five → 325
+保留中文数字	Keep spoken numerals
+自定义纠错	Custom corrections
+已开启 · {0} 条	On · {0} rules
+启用自定义纠错	Enable custom corrections
+识别结果上屏前，按下方条目自动替换常认错的词	Replace misrecognized words using the table below before committing text
+添加纠错条目	Add correction rule
+添加条目	Add rule
+批量导入	Batch import
+批量导入纠错条目	Batch import correction rules
+纠错词表	Correction table
+共 {0} 条	{0} rules
+暂无纠错条目	No correction rules yet
+识别错词	Misrecognized
+正确写法	Replacement
+编辑纠错条目	Edit correction rule
+错词：熊本大雪	Wrong: Kumamoto Snow
+正词：熊本大学	Right: Kumamoto Univ.
+在线服务	Online services
+全部关闭	All off
+仅文本校正	Text correction only
+仅语音识别	Speech recognition only
+在线语音识别	Online speech recognition
+只发送识别文字和语种，不上传录音	Sends recognized text and language only; no audio uploaded
+发送录音到所选在线语音服务	Sends audio recordings to the configured online service
+配置接口密钥	Configure API key
+语音服务来源	Speech service source
