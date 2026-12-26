@@ -2121,19 +2121,25 @@ fun CandidateItem(
             .then(if (spoken == null) Modifier else Modifier.semantics { contentDescription = spoken })
         val lines = if (twoLineWidth != null) 2 else 1
         if (mode == CandidatePrimaryMode.PLAIN) {
-            // 手机字体缺字形的字（𰻝 biang 这类扩展区字）用内置补字字体画，见 ExtHanGlyphs；其余候选照旧走纯文字。
-            if (ExtHanGlyphs.mayNeed(text)) Text(text = ExtHanGlyphs.styled(text), modifier = textModifier, color = foreground,
-                fontSize = textSize, maxLines = lines, fontFamily = candidateFontFamily, style = primaryStyle, overflow = TextOverflow.Ellipsis)
-            else Text(text = text, modifier = textModifier, color = foreground, fontSize = textSize,
+            // 手机字体缺字形的字（𰻝 biang 等）优先用内置补字字体画，补字字体也没有时画 1em 码位方框，见 ExtHanGlyphs；其余候选照旧走纯文字。
+            if (ExtHanGlyphs.mayNeed(text)) {
+                val styled = ExtHanGlyphs.styled(text)
+                Text(text = styled, modifier = textModifier, color = foreground,
+                    fontSize = textSize, maxLines = lines, fontFamily = candidateFontFamily,
+                    style = primaryStyle, overflow = TextOverflow.Ellipsis,
+                    inlineContent = ExtHanGlyphs.inlineContent(styled, foreground))
+            } else Text(text = text, modifier = textModifier, color = foreground, fontSize = textSize,
                 maxLines = lines, fontFamily = candidateFontFamily, style = primaryStyle, overflow = TextOverflow.Ellipsis)
         } else androidx.compose.runtime.key(mode) {
             val modifierWithOrigin = if (drag == null) textModifier else textModifier.then(
                 Modifier.onPlaced { coords -> textOriginInRow = coords.positionInParent() }
             )
-            Text(text = ExtHanGlyphs.styled(sentenceCandidateText(text, index, drag?.selection, highlight, accentColor)),
+            val styled = ExtHanGlyphs.styled(sentenceCandidateText(text, index, drag?.selection, highlight, accentColor))
+            Text(text = styled,
                 modifier = modifierWithOrigin, onTextLayout = { if (drag != null) drag.layout = it },
                 color = foreground, fontSize = textSize, maxLines = lines, fontFamily = candidateFontFamily,
-                style = primaryStyle, overflow = TextOverflow.Ellipsis)
+                style = primaryStyle, overflow = TextOverflow.Ellipsis,
+                inlineContent = ExtHanGlyphs.inlineContent(styled, foreground))
         }
         val followed = fit?.hideSecondary != true && (correction.isNotEmpty() || comment.isNotEmpty())
         if (learned) {
@@ -3093,7 +3099,10 @@ private fun rememberFirstScreenCount(texts: List<String>, enabled: Boolean, avai
             val padding = with(density) { 2 * itemPadding.roundToPx() }
             val style = candidatePrimaryTextStyle(fontSize, fontFamily, FontWeight.Normal)
             val fitting = candidatePrefixCount(texts.size, availablePx, with(density) { spacing.roundToPx() }) { index ->
-                textWidths.of(candidateNumberedText(texts[index], index, numbered), style) + padding
+                val raw = candidateNumberedText(texts[index], index, numbered)
+                val measuredWidth = if (ExtHanGlyphs.mayNeed(raw)) textWidths.of(ExtHanGlyphs.styled(raw), style)
+                    else textWidths.of(raw, style)
+                measuredWidth + padding
             }
             fitting.coerceAtMost(texts.size)
         }
@@ -3236,8 +3245,9 @@ internal fun FixedCandidateStrip(
             fun bodyWidth(index: Int): Int = bodyWidths.getOrPut(index) {
                 val numbered = index < candidates.size
                 val text = candidateNumberedText(all[index], index, showNumberLabels && numbered)
-                val primary = textWidths.of(text,
-                    candidatePrimaryTextStyle(fontSize, AppFonts.candidateFontFamily, weightAt(index)))
+                val style = candidatePrimaryTextStyle(fontSize, AppFonts.candidateFontFamily, weightAt(index))
+                val primary = if (ExtHanGlyphs.mayNeed(text)) textWidths.of(ExtHanGlyphs.styled(text), style)
+                    else textWidths.of(text, style)
                 primary + with(density) { 2 * itemPadding.roundToPx() }
             }
             // 学习标记画在字后面，不往字里挪，量宽度时一样算上（[learnedMarkReservedPx]）。
@@ -3279,7 +3289,9 @@ internal fun FixedCandidateStrip(
                 while (twoSize >= fontSize.value * CANDIDATE_TWO_LINE_FLOOR) {
                     val wrapped = measurer.measure(text, candidateTwoLineTextStyle(candidatePrimaryTextStyle(twoSize.sp,
                         AppFonts.candidateFontFamily, weightAt(index)), twoSize.sp)
-                            .let { st -> inheritedTextStyle.localeList?.let { st.copy(localeList = it) } ?: st }, maxLines = 2,
+                            .let { st -> inheritedTextStyle.localeList?.let { st.copy(localeList = it) } ?: st },
+                        placeholders = ExtHanGlyphs.placeholdersFor(text),
+                        maxLines = 2,
                         constraints = androidx.compose.ui.unit.Constraints(maxWidth = room))
                     if (!wrapped.hasVisualOverflow && wrapped.size.height <= twoLineRoom)
                         return CandidateFit(twoSize.sp, twoLines = true, room, others + room, hideSecondary)
@@ -3290,7 +3302,8 @@ internal fun FixedCandidateStrip(
             fun measureFit(index: Int): CandidateFit? {
                 val full = widthAt(index)
                 if (full <= constraints.maxWidth) return null
-                val text = AnnotatedString(candidateNumberedText(all[index], index, showNumberLabels && index < candidates.size))
+                val raw = candidateNumberedText(all[index], index, showNumberLabels && index < candidates.size)
+                val text = if (ExtHanGlyphs.mayNeed(raw)) ExtHanGlyphs.styled(raw) else AnnotatedString(raw)
                 val primary = textWidths.of(text, candidatePrimaryTextStyle(fontSize, AppFonts.candidateFontFamily,
                     weightAt(index)))
                 if (primary <= 0) return null

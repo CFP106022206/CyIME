@@ -790,6 +790,7 @@ private fun CandidatePageItem(
             modifier = if (spoken == null) Modifier else Modifier.semantics { contentDescription = spoken },
             style = TextStyle(fontWeight = FontWeight.Normal, lineHeight = 25.sp,
                 platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)).withInputTextLocale(),
+            inlineContent = ExtHanGlyphs.inlineContent(annotated, textColor),
         )
     }
 }
