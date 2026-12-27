@@ -83,6 +83,17 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(keystorePropertiesFile.inputStream())
 }
 
+val qnnSdkDir: String? = run {
+    val localPropsFile = rootProject.file("local.properties")
+    val localProps = Properties()
+    if (localPropsFile.isFile) {
+        localPropsFile.inputStream().use(localProps::load)
+    }
+    (localProps.getProperty("qnn.sdk.dir") ?: System.getenv("QNN_SDK_ROOT"))
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() && File(it, "include/QNN/QnnInterface.h").isFile }
+}
+
 android {
     namespace = "com.kingzcheung.xime"
     sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/plugin-market-assets").get().asFile)
@@ -138,6 +149,13 @@ android {
         // NDK 配置
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+        }
+        if (qnnSdkDir != null) {
+            externalNativeBuild {
+                cmake {
+                    arguments += "-DQNN_SDK_ROOT=${qnnSdkDir.replace('\\', '/')}"
+                }
+            }
         }
 
         // 构建信息
