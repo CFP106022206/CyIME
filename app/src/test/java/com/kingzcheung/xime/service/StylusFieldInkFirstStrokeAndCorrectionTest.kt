@@ -319,4 +319,37 @@ class StylusFieldInkFirstStrokeAndCorrectionTest {
         )
         assertEquals("顶部放不下时应翻到笔迹下方", 132, yBelow)
     }
+
+    @Test
+    fun `verified replacement preserves original text when editor rejects selection or commit`() {
+        val activity = Robolectric.buildActivity(Activity::class.java).create().get()
+        val edit = android.widget.EditText(activity).apply {
+            setText("前面侧")
+            setSelection(text.length)
+        }
+        fun realIc() = edit.onCreateInputConnection(android.view.inputmethod.EditorInfo())!!
+
+        // 1. 宿主拒绝选区标记：原文保持不动，返回 false
+        val rejectSelection = object : android.view.inputmethod.InputConnectionWrapper(realIc(), false) {
+            override fun setSelection(start: Int, end: Int): Boolean = false
+        }
+        assertFalse(rejectSelection.commitVerifiedCandidate("侧", "测"))
+        assertEquals("前面侧", edit.text.toString())
+        assertEquals(3, edit.selectionStart)
+        assertEquals(3, edit.selectionEnd)
+
+        // 2. 宿主接受选区标记但拒绝 commitText：原文绝不被删空，选区自动退回原光标，返回 false
+        val rejectCommit = object : android.view.inputmethod.InputConnectionWrapper(realIc(), false) {
+            override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean = false
+        }
+        assertFalse(rejectCommit.commitVerifiedCandidate("侧", "测"))
+        assertEquals("前面侧", edit.text.toString())
+        assertEquals(3, edit.selectionStart)
+        assertEquals(3, edit.selectionEnd)
+
+        // 3. 宿主正常接受：原子替换为「测」并返回 true
+        assertTrue(realIc().commitVerifiedCandidate("侧", "测"))
+        assertEquals("前面测", edit.text.toString())
+        assertEquals(3, edit.selectionStart)
+    }
 }

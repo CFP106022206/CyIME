@@ -1438,21 +1438,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             override fun replaceJustCommitted(expectedText: String, replacement: String): Boolean {
                 if (expectedText.isEmpty() || expectedText == replacement) return false
                 val ic = currentInputConnection ?: return false
-                val before = runCatching { ic.getTextBeforeCursor(expectedText.length, 0)?.toString() }.getOrNull()
-                if (before != expectedText) {
-                    FileLogger.w(TAG, "stylus correction skipped: text before cursor changed")
-                    return false
+                return ic.commitVerifiedCandidate(expectedText, replacement).also { ok ->
+                    if (!ok) FileLogger.w(TAG, "stylus correction skipped: verified replacement rejected by editor")
                 }
-                return runCatching {
-                    ic.beginBatchEdit()
-                    try {
-                        ic.deleteSurroundingText(expectedText.length, 0)
-                        ic.commitText(replacement, 1)
-                    } finally {
-                        ic.endBatchEdit()
-                    }
-                    true
-                }.getOrDefault(false)
             }
             override fun shown(text: String): String =
                 if (activeLanguage() == com.kingzcheung.xime.settings.InputLanguage.CHINESE && traditionalChineseOutput()) rimeEngine.toTraditional(text)
