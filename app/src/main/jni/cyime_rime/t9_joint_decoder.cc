@@ -959,8 +959,6 @@ bool T9DecodeJoint(const T9ScriptQuery& q, const T9ScriptOptions& o, bool (*is_n
         gains[0] = o.t9_sentence_margin_;
         const bool legacy_learned_out = !(o.t9_learned_evidence_prior_ > 0);
         for (size_t j = 0; j < indices.size(); ++j) {
-          for (const auto& word : paths[indices[j]].sentence.components())
-            if ((legacy_learned_out && word.commit_count > 0) || word.choices >= 3.0) learned[j] = 1;
           if (j && std::isfinite(neural[j]) &&
               T9KeepsLearnedNames(paths[0].sentence, paths[indices[j]].sentence, o.t9_ngram_.get()))
             gains[j] = order[indices[j]].second - order[0].second + o.t9_sentence_weight_ * (neural[j] - neural[0]);

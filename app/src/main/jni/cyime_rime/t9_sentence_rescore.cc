@@ -1117,8 +1117,6 @@ void T9RescoreSentences(const T9ScriptQuery& q, const T9NgramModel* ngram, bool 
               gains[0] = kv_opts->margin;
               const bool legacy_learned_out = !(q.translator && q.translator->learned_evidence());
               for (size_t j = 0; j < cands.size(); ++j) {
-                for (const auto& word : cands[j].sent->components())
-                  if ((legacy_learned_out && word.commit_count > 0) || word.choices >= 3.0) learned[j] = 1;
                 if (j && std::isfinite(neural[j]) && T9KeepsLearnedNames(*cands[0].sent, *cands[j].sent, ngram))
                   gains[j] = (cands[j].eng_score - cands[0].eng_score) + kv_opts->weight * (neural[j] - neural[0]);
               }

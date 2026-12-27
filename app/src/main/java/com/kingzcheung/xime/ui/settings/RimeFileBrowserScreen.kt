@@ -603,7 +603,7 @@ private fun YamlEditor(
                 is com.kingzcheung.xime.settings.RimeFileEditorStorage.SaveResult.Success -> {
                     loadedSnapshot = result.snapshot
                     com.kingzcheung.xime.rime.RimeConfigHelper.requireFullStart(context)
-                    isModified = false
+                    isModified = (editor?.text?.toString() ?: content) != content
                     reloadKeyboardConfig()
                     com.kingzcheung.xime.ui.i18n.UiToast.makeText(
                         context,

@@ -116,7 +116,7 @@ object RimeFileEditorStorage {
             FileOutputStream(tmp).use { out ->
                 out.write(payload)
                 out.flush()
-                runCatching { out.fd.sync() }
+                out.fd.sync()
             }
             beforeReplaceHook?.invoke(tmp)
             try {

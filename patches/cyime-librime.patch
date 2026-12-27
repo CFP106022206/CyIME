@@ -8172,7 +8172,7 @@ index 99e45117..4c5fe122 100644
 +  bool walked = false;
 +  for (const auto& rule : aux_->rules) {
 +    if (!decoded) {
-+      for (const char* p = entry.text.c_str(); *p;) chars.push_back(utf8::unchecked::next(p));
++      for (auto at = entry.text.begin(); at != entry.text.end();) chars.push_back(cyime::SafeNext(at, entry.text.end()));
 +      decoded = true;
 +    }
 +    size_t index;
