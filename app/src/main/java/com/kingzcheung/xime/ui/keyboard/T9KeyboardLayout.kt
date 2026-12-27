@@ -258,6 +258,7 @@ private fun T9KeyboardSwipeOverlay(
         uiState.inputProfile.scheme == com.kingzcheung.xime.settings.InputScheme.PINYIN
     val t9KeyNeighbors = remember(t9NeighborCorrection, t9Touch, controller, uiState.currentSchemaId) {
         com.kingzcheung.xime.keyboard.LiveMergedKeys.nine.clear()
+        com.kingzcheung.xime.keyboard.LiveTouch.clearDigits()
         if (!t9NeighborCorrection && !t9Touch) null else com.kingzcheung.xime.keyboard.NineKeyNeighbors(
             com.kingzcheung.xime.keyboard.LiveMergedKeys.nine.takeIf { t9Touch }) { encoded ->
             if (t9NeighborCorrection) callbacks.onLetterNeighbors?.invoke(uiState.currentSchemaId, encoded)

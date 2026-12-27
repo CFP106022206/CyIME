@@ -65,19 +65,24 @@ internal object ClipboardSalvage {
                 padToDeclaredSize(source)
                 rebuild(source, rebuilt, maxReads)?.takeIf { !damaged(rebuilt) }
                     ?.also { RandomAccessFile(rebuilt, "rw").use { raf -> raf.fd.sync() } }
-            }.getOrNull() ?: return Result(0, setAside(file, now) { from, to -> from.renameTo(to) })
+            }.getOrNull() ?: return Result(0, setAside(file, now, ::replaceFile))
             // 一条没有，或者没来得及全试一遍：原件另留一份。
             val aside = if (done.complete && done.records > 0) null else setAside(file, now) { from, to ->
                 runCatching { from.copyTo(to, overwrite = true) }.isSuccess
             }
             // 先删旧日志再换主文件：反过来的话，旧日志会被并进新库。中途断了，下次启动照样是坏的，再救一次。
             SIDE_FILES.forEach { File(file.path + it).delete() }
-            return if (rebuilt.renameTo(file)) Result(done.records, aside) else null
+            return if (replaceFile(rebuilt, file)) Result(done.records, aside) else null
         } finally {
             removeAll(source)
             removeAll(rebuilt)
         }
     }
+
+    private fun replaceFile(from: File, to: File): Boolean = runCatching {
+        java.nio.file.Files.move(from.toPath(), to.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        true
+    }.getOrDefault(false)
 
     private fun removeAll(file: File) {
         file.delete()

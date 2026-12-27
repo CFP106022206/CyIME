@@ -210,6 +210,12 @@ object LiveTouch {
         synchronized(downs) { downs.clear() }
     }
 
+    fun clearDigits() {
+        synchronized(downs) {
+            for (d in '2'..'9') downs.remove(d)
+        }
+    }
+
     /** 这种打法的落点交不交给引擎：拼音、双拼（12-25，方案写了只在停一下时用）；五笔、注音这些没有按落点纠错。 */
     fun sentFor(scheme: com.kingzcheung.xime.settings.InputScheme) =
         scheme == com.kingzcheung.xime.settings.InputScheme.PINYIN || scheme == com.kingzcheung.xime.settings.InputScheme.DOUBLE_PINYIN

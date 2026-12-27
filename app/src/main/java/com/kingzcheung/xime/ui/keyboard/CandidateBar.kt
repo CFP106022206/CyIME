@@ -845,8 +845,7 @@ fun CandidateBar(
                                         Box(
                                             Modifier
                                                 .size(5.2.dp * sizeFactor)
-                                                .clip(CircleShape)
-                                                .background(Color.White.copy(alpha = 0.96f))
+                                                .drawBehind { drawCircle(Color.White.copy(alpha = 0.96f)) }
                                         )
                                     }
                                 } else {

@@ -187,9 +187,7 @@ internal suspend fun PointerInputScope.detectRepeatingKeyGestures(
                         up -> actions.onUp?.invoke()
                         downSwipe -> actions.onDown?.invoke()
                         left -> actions.onLeft?.invoke()
-                        !repeated && (!crossed ||
-                            (drag == null && !verticalClaimed && abs(dx) < dragStart &&
-                                change.uptimeMillis - down.uptimeMillis < SLIDE_DRIFT_MS)) -> actions.onTap()
+                        !repeated && !crossed -> actions.onTap()
                     }
                     break
                 }

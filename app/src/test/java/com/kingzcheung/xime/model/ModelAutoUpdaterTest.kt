@@ -61,15 +61,17 @@ class ModelAutoUpdaterTest {
      */
     @Test fun alternativeOfTheNewestVersionIsNotTreatedAsOld() {
         val ngram = CandidateModelCatalog.models.first { it.id == CandidateModelCatalog.NGRAM }
+        val r7 = ngram.versions.first { it.version == "v11b-190m-r7pro" }
         val r6 = ngram.versions.first { it.version == "v10d-r6pro" }
         val r5 = ngram.versions.first { it.version == "v10d-dr5pro" }
-        assertEquals(r6, ModelAutoUpdater.latestVersion(ngram))
+        assertEquals(r7, ModelAutoUpdater.latestVersion(ngram))
+        assertTrue(r6.alternative)
         assertTrue(r5.alternative)
-        for (installed in listOf(r5, r6)) {
+        for (installed in listOf(r5, r6, r7)) {
             assertNull(ModelAutoUpdater.pendingUpdate(ngram, installed, null))
             // 前面出了新一代：照常算有新版，除非用户固定在这一版。
-            val next = ngram.copy(versions = listOf(ModelVersion(version = "v11")) + ngram.versions)
-            assertEquals("v11", ModelAutoUpdater.pendingUpdate(next, installed, null)?.version)
+            val next = ngram.copy(versions = listOf(ModelVersion(version = "v12")) + ngram.versions)
+            assertEquals("v12", ModelAutoUpdater.pendingUpdate(next, installed, null)?.version)
             assertNull(ModelAutoUpdater.pendingUpdate(next, installed, installed.version))
         }
     }

@@ -273,7 +273,10 @@ object InputProfiles {
         scheme: InputScheme? = null, arranged: Boolean = true): InputProfile {
         if (asciiMode || id == InputModes.ENGLISH) return describe(InputModes.ENGLISH).let { if (arranged) arranged(it) else it }
         val profile = describe(id, language, scheme)
-        val layout = resolveLayout(KeysConfigHelper.boundSectionForSchema(id), CustomKeyboardLayouts.forSchema(id))
+        val section = KeysConfigHelper.boundSectionForSchema(id)
+        val custom = CustomKeyboardLayouts.forSchema(id)
+        val layout = if (!KeysConfigHelper.hasLoadedLayoutBindings && section == null && custom == null) profile.layout
+            else resolveLayout(section, custom)
         val bound = if (layout.kind == LayoutKind.HANDWRITING) profile.handwriting()
             else if (profile.mode == InputMode.HANDWRITING) profile.copy(layout = layout,
                 mode = InputMode.KEYBOARD, engineProfile = EngineProfile.Rime(id))
