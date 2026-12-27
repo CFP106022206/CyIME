@@ -748,7 +748,7 @@ private fun SpeechDetailPane(
             onNavigateToSetupGuide = onNavigateToSetupGuide,
         )
         SpeechSubPage.PUN -> SpeechPunctuationSubPage(onPunctuationChanged = onStateChanged)
-        SpeechSubPage.DICT -> SpeechCorrectionSubPage()
+        SpeechSubPage.DICT -> SpeechCorrectionSubPage(onStateChanged = onStateChanged)
         SpeechSubPage.CLOUD -> SpeechCloudHubSubPage(
             useLocalSpeech = useLocalSpeech,
             onOpenTextCorrection = { onOpenChildPage(SpeechSubPage.TXT) },

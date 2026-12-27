@@ -51,6 +51,7 @@ class SpeechSettingsRedesignRenderTest {
             南崩 难绷
             熊本大雪 熊本大学
             open ai -> OpenAI
+            甲 -> A=B
             南崩 难绷啊
         """.trimIndent()
         val parsed = parseVoiceCorrectionEntries(raw)
@@ -58,16 +59,18 @@ class SpeechSettingsRedesignRenderTest {
             listOf(
                 VoiceCorrectionEntry("熊本大雪", "熊本大学"),
                 VoiceCorrectionEntry("open ai", "OpenAI"),
+                VoiceCorrectionEntry("甲", "A=B"),
                 VoiceCorrectionEntry("南崩", "难绷啊"),
             ),
             parsed,
         )
         val serialized = serializeVoiceCorrectionEntries(parsed)
+        assertEquals(parsed, parseVoiceCorrectionEntries(serialized))
         val matcher = VoiceCorrections.of(serialized)
-        assertEquals(3, matcher.size)
+        assertEquals(4, matcher.size)
         assertEquals(
-            "我在熊本大学用 OpenAI，真是难绷啊",
-            matcher.apply("我在熊本大雪用 open ai，真是南崩"),
+            "我在熊本大学用 OpenAI（A=B），真是难绷啊",
+            matcher.apply("我在熊本大雪用 open ai（甲），真是南崩"),
         )
     }
 
@@ -230,6 +233,28 @@ class SpeechSettingsRedesignRenderTest {
         rule.onNodeWithText("识别错词").assertIsDisplayed()
         rule.onNodeWithText("熊本大学").assertIsDisplayed()
         saveScreenshot("speech-900dp-dark-twopane-dict.png")
+
+        // A/B/C 顺序回归：添加一条顶到首位（此时 A=南崩, B=熊本大雪, C=塞伯朋克），
+        // 编辑 B 期间删除 A，随后保存 B -> 熊本大学城，验证 C（塞伯朋克 -> 赛博朋克）完整保留且左栏条数实时同步
+        rule.onNodeWithTag("speech-correction-input-wrong").performTextReplacement("南崩")
+        rule.onNodeWithTag("speech-correction-input-right").performTextReplacement("难绷")
+        rule.onNodeWithTag("speech-correction-add").performClick()
+        rule.onNodeWithText("已开启 · 3 条").assertIsDisplayed()
+
+        rule.onNodeWithTag("speech-correction-edit:1").performClick()
+        rule.onNodeWithTag("speech-correction-edit-right").performTextReplacement("熊本大学城")
+        rule.onNodeWithTag("speech-correction-delete:0").performClick()
+        rule.onNodeWithText("已开启 · 2 条").assertIsDisplayed()
+        rule.onNodeWithTag("speech-correction-inline-save").performClick()
+
+        val savedEntries = parseVoiceCorrectionEntries(SettingsPreferences.getSttCorrectionsText(ctx))
+        assertEquals(
+            listOf(
+                VoiceCorrectionEntry("熊本大雪", "熊本大学城"),
+                VoiceCorrectionEntry("塞伯朋克", "赛博朋克"),
+            ),
+            savedEntries,
+        )
     }
 
     private fun saveScreenshot(fileName: String) {

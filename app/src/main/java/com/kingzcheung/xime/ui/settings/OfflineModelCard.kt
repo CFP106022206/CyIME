@@ -534,7 +534,7 @@ internal fun SpeechReplaySubPage(
         }.getOrElse { emptyList<ReplayComparisonMetric>() to "—" }
     }
 
-    LaunchedEffect(models, downloads) {
+    LaunchedEffect(models, downloads, currentMode, scenario) {
         refineReady = withContext(Dispatchers.IO) { runCatching { manager.isQwen3Ready() }.getOrDefault(false) }
         captionsRefined = withContext(Dispatchers.IO) { manager.captionRefinerDir("zh") != null }
     }

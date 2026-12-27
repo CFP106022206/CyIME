@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text as RawText
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -67,18 +68,26 @@ internal fun parseVoiceCorrectionEntries(raw: String): List<VoiceCorrectionEntry
     return map.entries.map { (w, r) -> VoiceCorrectionEntry(w, r) }
 }
 
+private val RULE_SEPARATORS = listOf("->", "→", "=", "\t")
+
+internal fun isValidVoiceCorrectionKey(wrong: String): Boolean {
+    val w = wrong.trim()
+    return w.isNotEmpty() && RULE_SEPARATORS.none { it in w }
+}
+
 /** 将条目表序列化回 [VoiceCorrections] 识别的逐行文本格式。 */
 internal fun serializeVoiceCorrectionEntries(entries: List<VoiceCorrectionEntry>): String {
     val map = LinkedHashMap<String, String>()
     for (entry in entries) {
         val w = entry.wrong.trim().replace("\n", " ").replace("\r", "")
         val r = entry.right.trim().replace("\n", " ").replace("\r", "")
-        if (w.isEmpty() || r.isEmpty() || w == r) continue
+        if (!isValidVoiceCorrectionKey(w) || r.isEmpty() || w == r) continue
         map.remove(w)
         map[w] = r
     }
     return map.entries.joinToString("\n") { (w, r) ->
-        val needsArrow = w.any { it.isWhitespace() } || listOf("->", "→", "=", "\t").any { it in w }
+        val needsArrow = w.any { it.isWhitespace() } || r.any { it.isWhitespace() } ||
+            RULE_SEPARATORS.any { it in w || it in r }
         if (needsArrow) "$w -> $r" else "$w $r"
     }
 }
@@ -88,7 +97,7 @@ internal fun serializeVoiceCorrectionEntries(entries: List<VoiceCorrectionEntry>
  * 每条「识别错词 → 正确写法」独立成行，支持分栏添加、单条编辑、单条删除与批量粘贴导入。
  */
 @Composable
-internal fun SpeechCorrectionSubPage() {
+internal fun SpeechCorrectionSubPage(onStateChanged: () -> Unit = {}) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val palette = rememberSpeechUiPalette()
@@ -98,7 +107,7 @@ internal fun SpeechCorrectionSubPage() {
 
     var draftWrong by remember { mutableStateOf("") }
     var draftRight by remember { mutableStateOf("") }
-    var editingIndex by remember { mutableStateOf<Int?>(null) }
+    var editingKey by remember { mutableStateOf<String?>(null) }
     var editWrong by remember { mutableStateOf("") }
     var editRight by remember { mutableStateOf("") }
     var batchDialogOpen by remember { mutableStateOf(false) }
@@ -107,31 +116,42 @@ internal fun SpeechCorrectionSubPage() {
         val text = serializeVoiceCorrectionEntries(next)
         rawRules = text
         SettingsPreferences.setSttCorrectionsText(context, text)
+        onStateChanged()
     }
 
-    fun startInlineEdit(index: Int) {
-        val target = entries.getOrNull(index) ?: return
-        editingIndex = index
+    fun startInlineEdit(wrongKey: String) {
+        val target = entries.firstOrNull { it.wrong == wrongKey } ?: return
+        editingKey = target.wrong
         editWrong = target.wrong
         editRight = target.right
     }
 
     fun saveInlineEdit() {
-        val idx = editingIndex ?: return
+        val key = editingKey ?: return
         val w = editWrong.trim()
         val r = editRight.trim()
-        if (idx !in entries.indices || w.isEmpty() || r.isEmpty() || w == r) return
+        if (!isValidVoiceCorrectionKey(w) || r.isEmpty() || w == r) return
+        val idx = entries.indexOfFirst { it.wrong == key }
+        if (idx < 0) {
+            editingKey = null
+            return
+        }
         val next = entries.toMutableList()
-        next[idx] = VoiceCorrectionEntry(w, r)
+        val replacement = VoiceCorrectionEntry(w, r)
+        next[idx] = replacement
+        if (w != key) {
+            val dup = next.indexOfFirst { it.wrong == w && it !== replacement }
+            if (dup >= 0) next.removeAt(dup)
+        }
         persist(next)
-        editingIndex = null
+        editingKey = null
         focusManager.clearFocus()
     }
 
     fun submitDraft() {
         val w = draftWrong.trim()
         val r = draftRight.trim()
-        if (w.isEmpty() || r.isEmpty() || w == r) return
+        if (!isValidVoiceCorrectionKey(w) || r.isEmpty() || w == r) return
         val updated = entries.toMutableList()
         val existing = updated.indexOfFirst { it.wrong == w }
         if (existing >= 0) {
@@ -139,15 +159,15 @@ internal fun SpeechCorrectionSubPage() {
         } else {
             updated.add(0, VoiceCorrectionEntry(w, r))
         }
-        persist(updated)
         draftWrong = ""
         draftRight = ""
-        editingIndex = null
+        editingKey = null
         focusManager.clearFocus()
         if (!enabled) {
             enabled = true
             SettingsPreferences.setSttCorrections(context, true)
         }
+        persist(updated)
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -160,6 +180,7 @@ internal fun SpeechCorrectionSubPage() {
                 onCheckedChange = {
                     enabled = it
                     SettingsPreferences.setSttCorrections(context, it)
+                    onStateChanged()
                 },
             )
         }
@@ -198,7 +219,7 @@ internal fun SpeechCorrectionSubPage() {
                         modifier = Modifier.weight(1f),
                     )
                 }
-                val canAdd = draftWrong.trim().isNotEmpty() &&
+                val canAdd = isValidVoiceCorrectionKey(draftWrong) &&
                     draftRight.trim().isNotEmpty() &&
                     draftWrong.trim() != draftRight.trim()
                 Row(
@@ -296,8 +317,8 @@ internal fun SpeechCorrectionSubPage() {
                 }
                 entries.forEachIndexed { index, item ->
                     SpeechCardDivider()
-                    if (editingIndex == index) {
-                        val validEdit = editWrong.trim().isNotEmpty() &&
+                    if (editingKey == item.wrong) {
+                        val validEdit = isValidVoiceCorrectionKey(editWrong) &&
                             editRight.trim().isNotEmpty() &&
                             editWrong.trim() != editRight.trim()
                         Row(
@@ -341,7 +362,7 @@ internal fun SpeechCorrectionSubPage() {
                             }
                             IconButton(
                                 onClick = {
-                                    editingIndex = null
+                                    editingKey = null
                                     focusManager.clearFocus()
                                 },
                                 modifier = Modifier.size(34.dp).testTag("speech-correction-inline-cancel"),
@@ -360,11 +381,11 @@ internal fun SpeechCorrectionSubPage() {
                                 .testTag("speech-correction-row:$index")
                                 .fillMaxWidth()
                                 .heightIn(min = 52.dp)
-                                .clickable { startInlineEdit(index) }
+                                .clickable { startInlineEdit(item.wrong) }
                                 .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
+                            RawText(
                                 text = item.wrong,
                                 fontSize = 14.5.sp,
                                 color = palette.ink,
@@ -378,7 +399,7 @@ internal fun SpeechCorrectionSubPage() {
                                 color = palette.muted,
                                 modifier = Modifier.width(22.dp),
                             )
-                            Text(
+                            RawText(
                                 text = item.right,
                                 fontSize = 14.5.sp,
                                 fontWeight = FontWeight.Medium,
@@ -388,7 +409,7 @@ internal fun SpeechCorrectionSubPage() {
                                 modifier = Modifier.weight(1f),
                             )
                             IconButton(
-                                onClick = { startInlineEdit(index) },
+                                onClick = { startInlineEdit(item.wrong) },
                                 modifier = Modifier.size(34.dp).testTag("speech-correction-edit:$index"),
                             ) {
                                 Icon(
@@ -400,8 +421,8 @@ internal fun SpeechCorrectionSubPage() {
                             }
                             IconButton(
                                 onClick = {
-                                    if (editingIndex == index) editingIndex = null
-                                    val next = entries.toMutableList().also { it.removeAt(index) }
+                                    if (editingKey == item.wrong) editingKey = null
+                                    val next = entries.filterNot { it.wrong == item.wrong }
                                     persist(next)
                                 },
                                 modifier = Modifier.size(34.dp).testTag("speech-correction-delete:$index"),
@@ -452,11 +473,11 @@ internal fun SpeechCorrectionSubPage() {
                 TextButton(
                     enabled = parsed.isNotEmpty(),
                     onClick = {
-                        persist(entries + parsed)
                         if (!enabled) {
                             enabled = true
                             SettingsPreferences.setSttCorrections(context, true)
                         }
+                        persist(entries + parsed)
                         batchDialogOpen = false
                     },
                     modifier = Modifier.testTag("speech-correction-batch-confirm"),

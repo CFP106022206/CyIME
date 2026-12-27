@@ -5849,3 +5849,4 @@ Qwen3-ASR 0.6B · 录音和字幕精修	Qwen3-ASR 0.6B · Refines recordings and
 发送录音到所选在线语音服务	Sends audio recordings to the configured online service
 配置接口密钥	Configure API key
 语音服务来源	Speech service source
+英文错词按整词匹配且不区分大小写；中文按字面替换，不会对已替换的文字连环套用。	English rules match whole words case-insensitively; Chinese rules replace literally without chaining on already-replaced text.
