@@ -181,4 +181,66 @@ class EmojiSkinToneBubbleRenderTest {
         rule.onNodeWithTag("emoji-skin-tones").assertDoesNotExist()
         assertEquals(1, closed)
     }
+
+    @Test fun pressHoldDragAndReleaseSelectsHighlightedSkinToneVariant() {
+        val context = rule.activity
+        KeyboardThemes.initFromConfig(context.application)
+        AppFonts.initialize(context.application)
+        ExpressionPanelMemory.setKaomojiMode(context, false)
+        ExpressionPanelMemory.setEmojiPage(context, "最近使用")
+        SettingsPreferences.setEmojiReturnAfterPickEnabled(context, false)
+        listOf("👋", "🤚", "🖐️", "✋", "🖖", "👌", "✌️", "👍")
+            .forEach { RecentUsageStore.record(context, RecentUsageStore.KEY_RECENT_EMOJIS, it) }
+
+        val output = mutableListOf<String>()
+        val palette = resolveKeyboardPalette("soft_sage", false)
+        rule.setContent {
+            CompositionLocalProvider(LocalKeyboardPalette provides palette) {
+                MaterialTheme {
+                    Box(Modifier.requiredSize(412.dp, 260.dp).background(palette.surface).testTag("emoji-root")) {
+                        EmojiKeyboardLayout(
+                            onEmojiSelect = output::add,
+                            onBack = {},
+                            backgroundColor = palette.surface,
+                            textColor = palette.text,
+                            accentColor = palette.accent,
+                            keyBgColor = palette.key,
+                            specialKeyBackgroundColor = palette.function,
+                            specialKeyTextColor = palette.functionText,
+                        )
+                    }
+                }
+            }
+        }
+
+        val gridCell = rule.onNode(
+            hasText("👋") and hasAnyAncestor(hasTestTag("emoji-pages")),
+            useUnmergedTree = true,
+        )
+        val cellBounds = gridCell.fetchSemanticsNode().boundsInRoot
+        rule.mainClock.autoAdvance = false
+        gridCell.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(700L)
+        rule.waitForIdle()
+
+        // 不松手横向拖动到第 4 格（👋🏽，slot 3），高亮圆盘跟随手指移动，松手直接上屏 👋🏽
+        val slot3Bounds = rule.onNodeWithTag("emoji-skin-tone:3").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val localTarget = Offset(
+            slot3Bounds.center.x - cellBounds.left,
+            cellBounds.height / 2f,
+        )
+        gridCell.performTouchInput { moveTo(localTarget) }
+        rule.mainClock.advanceTimeBy(300L)
+        rule.waitForIdle()
+        capture("emoji-skin-tone-drag")
+
+        gridCell.performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(200L)
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+
+        assertEquals(listOf("👋🏽"), output)
+        rule.onNodeWithTag("emoji-skin-tones").assertDoesNotExist()
+    }
 }

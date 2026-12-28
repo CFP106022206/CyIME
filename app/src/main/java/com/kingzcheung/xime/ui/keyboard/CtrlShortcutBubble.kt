@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -41,7 +42,9 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.core.graphics.withSave
 import com.kingzcheung.xime.keyboard.CtrlShortcuts
+import com.kingzcheung.xime.settings.FrostedGlassConfig
 import com.kingzcheung.xime.ui.theme.CyMotion
+import com.kingzcheung.xime.ui.theme.LiquidGlass
 import com.kingzcheung.xime.ui.theme.LocalKeyboardPalette
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
@@ -78,6 +81,10 @@ internal data class CtrlBubbleDrawData(
     val keyLabelTypeface: Typeface,
     val alpha: Float = 1f,
     val scale: Float = 1f,
+    val glassEnabled: Boolean = false,
+    val liquidGlass: Boolean = false,
+    val isDark: Boolean = false,
+    val densityScale: Float = 1f,
 ) {
     val accessibilityLabel: String
         get() = if (actionText != null) "$actionText $comboText" else comboText
@@ -94,6 +101,8 @@ internal fun measureCtrlShortcutBubble(
     density: Density,
     referenceHeightDp: Float,
     keyLabelTypeface: Typeface = AppFonts.keyLabelTypeface,
+    glassEnabled: Boolean = false,
+    liquidGlass: Boolean = false,
 ): CtrlBubbleDrawData {
     val contentScale = adaptiveKeyContentScale(
         keyHeightDp = (localKeyBounds.height / density.density).coerceAtLeast(24f),
@@ -142,7 +151,7 @@ internal fun measureCtrlShortcutBubble(
 
     val safeKeyboardWidth = keyboardWidth.takeIf { it > 0f } ?: (localKeyBounds.right + edgeClamp)
     val maxLeft = maxOf(edgeClamp, safeKeyboardWidth - bodyWidthPx - edgeClamp)
-    val boxLeft = (localKeyBounds.center.x - bodyWidthPx / 2f).coerceIn(edgeClamp, maxLeft)
+    val boxLeft = (localKeyBounds.center.x - bodyWidthPx / 2f).coerceAtLeast(edgeClamp).coerceAtMost(maxLeft)
     val boxTop = localKeyBounds.top - bodyHeightPx - gapPx
 
     val accentArgb = accentColor.toArgb()
@@ -172,6 +181,10 @@ internal fun measureCtrlShortcutBubble(
         actionFontSizePx = actionFontSizePx,
         comboFontSizePx = comboFontSizePx,
         keyLabelTypeface = keyLabelTypeface,
+        glassEnabled = glassEnabled,
+        liquidGlass = liquidGlass,
+        isDark = isDark,
+        densityScale = density.density,
     )
 }
 
@@ -192,24 +205,43 @@ internal fun paintCtrlShortcutBubble(canvas: Canvas, data: CtrlBubbleDrawData) {
 
         val radius = data.bodyHeightPx / 2f
         ctrlBubbleFillPaint.color = fade(data.surfaceArgb)
-        ctrlBubbleFillPaint.setShadowLayer(
-            data.shadowRadiusPx * 0.75f,
-            0f,
-            data.shadowRadiusPx * 0.22f,
-            fade(android.graphics.Color.argb(0x46, 0, 0, 0)),
-        )
+        if (data.glassEnabled) {
+            ctrlBubbleFillPaint.clearShadowLayer()
+        } else {
+            ctrlBubbleFillPaint.setShadowLayer(
+                data.shadowRadiusPx * 0.75f,
+                0f,
+                data.shadowRadiusPx * 0.22f,
+                fade(android.graphics.Color.argb(0x46, 0, 0, 0)),
+            )
+        }
         canvas.drawRoundRect(0f, 0f, data.bodyWidthPx, data.bodyHeightPx, radius, radius, ctrlBubbleFillPaint)
 
-        // 细描边：深色或浅色背景上悬在候选栏上方时也能清晰分层。
-        val halfStroke = data.strokeWidthPx / 2f
-        ctrlBubbleStrokePaint.strokeWidth = data.strokeWidthPx
-        ctrlBubbleStrokePaint.color = fade(data.borderArgb)
-        canvas.drawRoundRect(
-            halfStroke, halfStroke,
-            data.bodyWidthPx - halfStroke, data.bodyHeightPx - halfStroke,
-            (radius - halfStroke).coerceAtLeast(0f), (radius - halfStroke).coerceAtLeast(0f),
-            ctrlBubbleStrokePaint,
-        )
+        if (data.glassEnabled) {
+            paintFloatingGlassRim(
+                canvas = canvas,
+                left = 0f,
+                top = 0f,
+                right = data.bodyWidthPx,
+                bottom = data.bodyHeightPx,
+                radius = radius,
+                isDark = data.isDark,
+                liquidGlass = data.liquidGlass,
+                alpha = alpha,
+                density = data.densityScale,
+            )
+        } else {
+            // 细描边：深色或浅色背景上悬在候选栏上方时也能清晰分层。
+            val halfStroke = data.strokeWidthPx / 2f
+            ctrlBubbleStrokePaint.strokeWidth = data.strokeWidthPx
+            ctrlBubbleStrokePaint.color = fade(data.borderArgb)
+            canvas.drawRoundRect(
+                halfStroke, halfStroke,
+                data.bodyWidthPx - halfStroke, data.bodyHeightPx - halfStroke,
+                (radius - halfStroke).coerceAtLeast(0f), (radius - halfStroke).coerceAtLeast(0f),
+                ctrlBubbleStrokePaint,
+            )
+        }
 
         // 实心主题强调色内圆丸（复刻长按气泡圆盘视觉语言）。
         val inset = data.insetPx
@@ -274,8 +306,13 @@ internal fun CtrlShortcutBubbleOverlay(
     }
 
     val density = LocalDensity.current
+    val context = LocalContext.current
     val referenceHeight = bubbleReferenceHeightDp()
     val palette = LocalKeyboardPalette.current
+    val glass = LocalKeyboardInputPreferences.current.frostedGlass
+    val liquid = glass.enabled && LiquidGlass.enabled(context)
+    val blurAvailable = rememberFloatingGlassBlurAvailable()
+    val blurBehind = glass.enabled && glass.normalized().blurRadiusDp >= 1f && blurAvailable
     val isDark = keyText.luminance() > 0.5f
 
     val liveData = if (activeTarget != null && activeCtrl != null) {
@@ -287,13 +324,17 @@ internal fun CtrlShortcutBubbleOverlay(
             bottom = activeTarget.bounds.bottom - origin.y,
         )
         val rawSurface = if (keyBackground.alpha < 0.85f && palette != null) palette.function else keyBackground
-        val surfaceBg = resolveLongPressCapsuleSurface(rawSurface, palette?.surface, isDark)
+        val surfaceBg = if (glass.enabled) {
+            resolveFloatingGlassCapsuleSurface(rawSurface, palette?.background ?: palette?.surface, keyText, isDark, glass, blurBehind)
+        } else {
+            resolveLongPressCapsuleSurface(rawSurface, palette?.surface, isDark)
+        }
         val rawAccent = when {
             palette != null -> palette.accent
             accent != Color.Unspecified -> accent
             else -> Color(0xFF8F73E2)
         }
-        val highlightAccent = resolveLongPressAccentColor(rawAccent, surfaceBg, isDark)
+        val highlightAccent = resolveLongPressAccentColor(rawAccent, surfaceBg.copy(alpha = 1f), isDark)
         measureCtrlShortcutBubble(
             preview = CtrlShortcuts.preview(activeCtrl),
             localKeyBounds = localBounds,
@@ -304,6 +345,8 @@ internal fun CtrlShortcutBubbleOverlay(
             keyboardWidth = keyboardWidth.takeIf { it > 0f } ?: targets.keyboardBounds.width,
             density = density,
             referenceHeightDp = referenceHeight,
+            glassEnabled = glass.enabled,
+            liquidGlass = liquid,
         )
     } else null
 
@@ -332,6 +375,8 @@ internal fun CtrlShortcutBubbleOverlay(
         data = shown,
         live = liveData != null,
         animate = { it.copy(alpha = alphaAnim.value, scale = scaleAnim.value) },
+        glass = glass,
+        blurBehind = blurBehind,
     )
 }
 
@@ -342,6 +387,8 @@ private fun CtrlBubblePopup(
     data: CtrlBubbleDrawData,
     live: Boolean,
     animate: (CtrlBubbleDrawData) -> CtrlBubbleDrawData,
+    glass: FrostedGlassConfig = FrostedGlassConfig(),
+    blurBehind: Boolean = false,
 ) {
     val density = LocalDensity.current
     val shadow = ceil(data.shadowRadiusPx)
@@ -401,6 +448,8 @@ private fun CtrlBubblePopup(
         return
     }
 
+    var popupWindowOrigin by remember { mutableStateOf<IntOffset?>(null) }
+    val currentAnimate by rememberUpdatedState(animate)
     val provider = remember(data.boxLeft, data.boxTop, shadow, correction) {
         object : PopupPositionProvider {
             override fun calculatePosition(
@@ -414,9 +463,28 @@ private fun CtrlBubblePopup(
                     anchorBounds, windowSize, popupContentSize,
                     bubble.boxLeft, bubble.boxTop, shadow,
                 )
+                popupWindowOrigin = position
                 return placement.place(position)
             }
         }
+    }
+    if (blurBehind && data.glassEnabled) {
+        PopupGlassBlur(
+            role = "ctrl-shortcut",
+            boundsInWindow = {
+                val origin = popupWindowOrigin ?: return@PopupGlassBlur null
+                val b = currentData
+                android.graphics.Rect(
+                    (origin.x + shadow).roundToInt(),
+                    (origin.y + shadow).roundToInt(),
+                    (origin.x + shadow + b.bodyWidthPx).roundToInt(),
+                    (origin.y + shadow + b.bodyHeightPx).roundToInt(),
+                )
+            },
+            blurRadiusDp = glass.normalized().blurRadiusDp,
+            cornerRadiusPx = data.bodyHeightPx / 2f,
+            opacity = { currentAnimate(currentData).alpha.coerceIn(0f, 1f) },
+        )
     }
     Popup(popupPositionProvider = provider, properties = DisplayOnlyPopupProperties) {
         VerifyPopupWindowPlacement(placement)

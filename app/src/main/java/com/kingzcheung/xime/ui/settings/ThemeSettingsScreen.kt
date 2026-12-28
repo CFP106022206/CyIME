@@ -418,14 +418,13 @@ private fun ThemeSettingsPage(
 
 /**
  * 「我的图片」上压的遮罩，一行一条：左边浅色／深色，中间滑条，右边百分比。越高图片越淡、按键文字越清楚，0% 是原图。
- * 浅色、深色各一条，按显示的 1% 精度吸附，能滑回默认的 72%。
- * 拖动时只改数字，松手才存并刷新键盘；默认 72%，与原来一样。
+ * 浅色默认 30%、深色默认 70%，按显示的 1% 精度吸附；拖动时只改数字，松手才存并刷新键盘。
  */
 @Composable
-internal fun CustomImageVeilSlider(dark: Boolean, onChanged: () -> Unit) {
+internal fun CustomImageVeilSlider(dark: Boolean, resetToken: Int = 0, onChanged: () -> Unit) {
     val context = LocalContext.current
     val title = if (dark) "深色遮罩" else "浅色遮罩"
-    var veil by remember { mutableStateOf(com.kingzcheung.xime.ui.theme.CustomImageTheme.veil(context, dark)) }
+    var veil by remember(dark, resetToken) { mutableStateOf(com.kingzcheung.xime.ui.theme.CustomImageTheme.veil(context, dark)) }
     Row(Modifier.settingsSearchAnchor(title).fillMaxWidth().padding(horizontal = 16.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
         Text(if (dark) "深色" else "浅色", style = MaterialTheme.typography.bodyMedium,
@@ -557,14 +556,35 @@ private fun CustomImageThemeSection(currentThemeId: String, imageTheme: Boolean,
             )
             // 遮罩只管「我的图片」：图片关着时调它看不到任何变化，不放出来。
             if (imageOn) {
+                var veilResetToken by remember { mutableStateOf(0) }
+                val lightVeilNow = com.kingzcheung.xime.ui.theme.CustomImageTheme.veil(context, false)
+                val darkVeilNow = com.kingzcheung.xime.ui.theme.CustomImageTheme.veil(context, true)
+                val veilCustom = kotlin.math.abs(lightVeilNow - com.kingzcheung.xime.ui.theme.CustomImageTheme.DEFAULT_VEIL_LIGHT) >= 0.005f ||
+                    kotlin.math.abs(darkVeilNow - com.kingzcheung.xime.ui.theme.CustomImageTheme.DEFAULT_VEIL_DARK) >= 0.005f
                 Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp)) {
-                    Text("遮罩", style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(horizontal = 16.dp))
-                    Text("越高图片越淡、字越清楚",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp))
-                    CustomImageVeilSlider(dark = false, onChanged = onImageChanged)
-                    CustomImageVeilSlider(dark = true, onChanged = onImageChanged)
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("遮罩", style = MaterialTheme.typography.bodyLarge)
+                            Text("越高图片越淡、字越清楚",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (veilCustom) {
+                            TextButton(onClick = {
+                                changeAppearance(context, onImageChanged) {
+                                    com.kingzcheung.xime.ui.theme.CustomImageTheme.resetVeil(context)
+                                    com.kingzcheung.xime.ui.theme.KeyboardThemes.reload(context)
+                                    veilResetToken++
+                                }
+                            }) {
+                                Text("恢复默认", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                    CustomImageVeilSlider(dark = false, resetToken = veilResetToken, onChanged = onImageChanged)
+                    CustomImageVeilSlider(dark = true, resetToken = veilResetToken, onChanged = onImageChanged)
                 }
             }
         }
