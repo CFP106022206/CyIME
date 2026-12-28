@@ -197,7 +197,8 @@ class LayoutProfile internal constructor(
         val band = (8f - 2.2f * wideGridFactor).roundToInt().coerceIn(5, 8)
         val maxEp = (1.0f - 0.22f * wideGridFactor).coerceIn(0.76f, 1.05f)
         val turnPen = (0.05f * wideGridFactor).coerceIn(0f, 0.055f)
-        val maxGap = (GlideRanking.MAX_GAP * (1.0 - 0.75 * wideGridFactor - 0.20 * h)).coerceIn(2.0, GlideRanking.MAX_GAP)
+        val maxGap = (GlideRanking.MAX_GAP * (1.0 - 0.75 * wideGridFactor - 0.20 * h))
+            .coerceAtLeast(2.0).coerceAtMost(max(2.0, GlideRanking.MAX_GAP))
         // 同键重复概率越高，零位移连键的几何惩罚越低（由词频与序列概率消歧）。
         val repCost = ((SyllableGlide.KEY_COST + SyllableGlide.REPEAT_COST) *
             (1f - 0.92f * (sameKeyRepeatProb / 0.26f).coerceIn(0f, 1f))).coerceIn(0.05f, 1.05f)
@@ -289,7 +290,7 @@ class LayoutProfile internal constructor(
         val idx = physicalKeyIndices(word) ?: return null
         val list = ArrayList<Int>(idx.size)
         for (k in idx) {
-            if (list.isEmpty() || list.last() != k) list += k
+            if (list.lastOrNull() != k) list += k
         }
         var i = 1
         while (i < list.size - 1) {
@@ -505,9 +506,9 @@ object LayoutAnalyzer {
         for (ch in schemeId) mix(ch.code.toLong())
         mix(lexicon.size.toLong())
         if (lexicon.isNotEmpty()) {
-            for (ch in lexicon.first()) mix(ch.code.toLong())
+            for (ch in lexicon[0]) mix(ch.code.toLong())
             for (ch in lexicon[lexicon.size / 2]) mix(ch.code.toLong())
-            for (ch in lexicon.last()) mix(ch.code.toLong())
+            for (ch in lexicon[lexicon.size - 1]) mix(ch.code.toLong())
         }
         return h
     }
@@ -751,7 +752,7 @@ object LayoutAnalyzer {
                 rows += mutableListOf(k)
                 currentCenterY = cy
             } else {
-                val row = rows.last()
+                val row = rows[rows.size - 1]
                 row += k
                 currentCenterY = row.map { it.rect.y + it.rect.height * 0.5f }.average().toFloat()
             }
@@ -821,7 +822,7 @@ object LayoutAnalyzer {
                         keyBigramSame[primaryK] += w
                     }
                 }
-                if (sigBuf.isEmpty() || sigBuf.last() != geom.tokens[primaryK]) {
+                if (sigBuf.isEmpty() || sigBuf[sigBuf.length - 1] != geom.tokens[primaryK]) {
                     sigBuf.append(geom.tokens[primaryK])
                 }
                 prevKey = primaryK
@@ -874,7 +875,7 @@ object LayoutAnalyzer {
                     if (pc > 1e-9) hKey -= pc * (ln(pc) / LN2)
                 }
             } else {
-                val uniform = 1f / codesArr.size
+                val uniform = 1f / codesArr.size.coerceAtLeast(1)
                 for (ci in codesArr.indices) condProbs[ci] = uniform
                 hKey = ln(codesArr.size.toDouble()) / LN2
             }

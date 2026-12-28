@@ -164,20 +164,19 @@ object GlideLexicon {
                 context, singleLetterKeyboard, chinese = false, xs = xs, ys = ys, ts = ts,
                 words = { lex }, limit = 6,
             )
-            if (neural.isEmpty()) return@decodeOrEmpty geoCandidates
-            if (geoCandidates.isEmpty()) {
-                val topScore = neural.first().score
+            val topNeural = neural.firstOrNull() ?: return@decodeOrEmpty geoCandidates
+            val topGeo = geoCandidates.firstOrNull() ?: run {
+                val topScore = topNeural.score
                 return@decodeOrEmpty neural.take(8).map { n ->
                     val cost = 0.25f + (topScore - n.score).coerceAtLeast(0f) * CyGlideNeuralDecoder.NEURAL_NAT_SCALE
                     GlideCandidate(n.word, cost, cost, n.listed)
                 }
             }
             // 英文 26 键保持几何解码首选（真人英文 96.2% 零退化），神经模型仅补充未出现的候选至 Top-2/3。
-            val topGeo = geoCandidates.first()
             val merged = ArrayList<GlideCandidate>(10)
             merged += topGeo
             val seen = HashSet<String>(12).apply { add(topGeo.word) }
-            val topNeuralScore = neural.first().score
+            val topNeuralScore = topNeural.score
             for (n in neural.take(3)) {
                 if (seen.add(n.word)) {
                     val cost = (topGeo.cost + 0.03f + (topNeuralScore - n.score).coerceAtLeast(0f) * CyGlideNeuralDecoder.NEURAL_NAT_SCALE)
@@ -268,7 +267,9 @@ object GlideLexicon {
             if (count == kept || count < 2) continue
             kept = count
             val trimmed = decode(xs.copyOf(count), ys.copyOf(count))
-            if (trimmed.isNotEmpty() && (best.isEmpty() || trimmed.first().cost < best.first().cost)) best = trimmed
+            val topTrimmed = trimmed.firstOrNull()
+            val topBest = best.firstOrNull()
+            if (topTrimmed != null && (topBest == null || topTrimmed.cost < topBest.cost)) best = trimmed
         }
         return best
     }
@@ -290,7 +291,9 @@ object GlideLexicon {
             if (start == skipped || xs.size - start < 2) continue
             skipped = start
             val trimmed = decode(xs.copyOfRange(start, xs.size), ys.copyOfRange(start, ys.size))
-            if (trimmed.isNotEmpty() && (best.isEmpty() || trimmed.first().cost < best.first().cost)) best = trimmed
+            val topTrimmed = trimmed.firstOrNull()
+            val topBest = best.firstOrNull()
+            if (topTrimmed != null && (topBest == null || topTrimmed.cost < topBest.cost)) best = trimmed
         }
         return best
     }
@@ -420,8 +423,9 @@ object GlideLexicon {
                 }
                 val reranked = runCatching {
                     // 同一条线上的词形状一样，不一定都进了前几名：补进来一起比。
+                    val firstExpanded = expanded.firstOrNull() ?: return@runCatching expanded
                     val pool = (expanded + expanded.filter { it.listed }.flatMap { decoder.sameShape(it) }).distinctBy { it.word }
-                    val line = GlideDecoder.collapseRepeats(expanded.first().word)
+                    val line = GlideDecoder.collapseRepeats(firstExpanded.word)
                     val contextScorer = if (!left.isNullOrEmpty()) fullScorer else null
                     GlideRanking.rerank(pool.sortedWith(compareBy<GlideCandidate> { it.cost }.thenBy { it.word }),
                         wordsOf, contextScorer, T9GlideMemory.preferred(context.filesDir, line),
@@ -442,7 +446,7 @@ object GlideLexicon {
                     }
                     T9Glide.preferJoint(reranked, before, { codes.shapes[it].orEmpty() }, { codes.index[it] }, syllableDigits)
                 }.getOrElse { reranked }
-                val primaryCode = ranked.first()
+                val primaryCode = ranked.firstOrNull() ?: return T9GlideResult(T9Glide.turnDigits(xs, ys, keys), emptyList())
                 val primaryShape = GlideDecoder.collapseRepeats(primaryCode)
                 val unlistedSameLineAlts = if (before.isEmpty()) {
                     unlistedResolved[primaryShape].orEmpty().drop(1).mapNotNull { (_, w) -> w.takeIf { it.isNotEmpty() } }
@@ -542,8 +546,8 @@ object GlideLexicon {
         adaptive: List<GlideCandidate>,
         limit: Int,
     ): List<GlideCandidate> {
-        if (geo.isEmpty()) return adaptive.take(limit)
-        if (adaptive.isEmpty()) return geo.take(limit)
+        val topGeoItem = geo.firstOrNull() ?: return adaptive.take(limit)
+        val topAdItem = adaptive.firstOrNull() ?: return geo.take(limit)
         val merged = LinkedHashMap<String, GlideCandidate>(geo.size + adaptive.size)
         val adMap = adaptive.associateBy { it.word }
         for ((idx, g) in geo.withIndex()) {
@@ -554,14 +558,13 @@ object GlideLexicon {
                 cost = (g.cost - bonus).coerceAtLeast(0.01f),
                 confidence = ad?.confidence ?: g.confidence,
             )
-            if (idx == 0 && g.shape > 0.52f && adaptive.first().word != g.word && adaptive.first().cost + 0.08f < g.cost) {
-                val topAd = adaptive.first()
-                merged[topAd.word] = topAd
+            if (idx == 0 && g.shape > 0.52f && topAdItem.word != g.word && topAdItem.cost + 0.08f < g.cost) {
+                merged[topAdItem.word] = topAdItem
             }
         }
         for (ad in adaptive) {
             if (ad.word !in merged) {
-                merged[ad.word] = ad.copy(cost = maxOf(ad.cost, (geo.first().cost + 0.04f)))
+                merged[ad.word] = ad.copy(cost = maxOf(ad.cost, (topGeoItem.cost + 0.04f)))
             }
         }
         return merged.values.sortedWith(compareBy<GlideCandidate> { it.cost }.thenBy { it.word }).take(limit)

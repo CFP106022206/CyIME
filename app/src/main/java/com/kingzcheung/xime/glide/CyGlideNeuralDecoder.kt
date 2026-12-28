@@ -121,17 +121,18 @@ object CyGlideNeuralDecoder {
                         diffs[i] = d
                     }
                     val sorted = diffs.copyOf().apply { sort() }
+                    if (sorted.isEmpty()) return null
                     val medianDx = sorted[sorted.size / 2]
                     if (medianDx <= 0f) return null
-                    if (sorted.last() > medianDx * 1.85f) return null
+                    if (sorted[sorted.size - 1] > medianDx * 1.85f) return null
                     // 同一行内各键 Y 偏差不得超过半个键宽（排除非 QWERTY 换行布局）
-                    val avgY = ySum / letters.length
+                    val avgY = ySum / letters.length.coerceAtLeast(1)
                     for (ch in letters) {
                         if (abs(keyboard.centers.getValue(ch).second - avgY) > medianDx * 0.75f) return null
                     }
                     rowY[r] = avgY
                     rowX0[r] = xs[0]
-                    rowStepX[r] = (xs.last() - xs[0]) / (letters.length - 1)
+                    rowStepX[r] = (xs[xs.size - 1] - xs[0]) / (letters.length - 1).coerceAtLeast(1)
                     if (rowStepX[r] <= 0f) return null
                     stepSum += rowStepX[r]
                 }
@@ -353,7 +354,7 @@ object CyGlideNeuralDecoder {
         val out = FloatArray(FRAMES * FEAT_DIM)
         for (k in 0 until FRAMES) {
             var spSum = 0.0
-            for (d in -3..3) spSum += spRaw[(k + d).coerceIn(0, FRAMES - 1)]
+            for (d in -3..3) spSum += spRaw[(k + d).coerceAtLeast(0).coerceAtMost(FRAMES - 1)]
             val sp = (spSum / 7.0).coerceIn(0.0, 5.0)
             val base = k * FEAT_DIM
             out[base] = ((gxi[k] - 5.0) / 3.0).toFloat()
@@ -541,21 +542,20 @@ object CyGlideNeuralDecoder {
         geometric: List<GlideCandidate>,
         limit: Int = 6,
     ): List<GlideCandidate> {
-        if (neural.isEmpty()) return geometric.take(limit)
-        if (geometric.isEmpty()) {
-            val topScore = neural.first().score
+        val topNeuralItem = neural.firstOrNull() ?: return geometric.take(limit)
+        val geoBest = geometric.firstOrNull() ?: run {
+            val topScore = topNeuralItem.score
             return neural.take(limit).map { n ->
                 val cost = 0.25f + (topScore - n.score).coerceAtLeast(0f) * NEURAL_NAT_SCALE
                 GlideCandidate(n.word, cost, cost, n.listed)
             }
         }
         // 超长连划（一笔多个词）：96 点神经特征按整笔压缩，单键分辨率不足，交给几何音节搜索。
-        val geoBest = geometric.first()
         if (!geoBest.listed && GlideDecoder.collapseRepeats(geoBest.word).length > MAX_NEURAL_SHAPE_KEYS) {
             return geometric.take(limit)
         }
 
-        val topNeural = neural.first().score
+        val topNeural = topNeuralItem.score
         val geoByWord = HashMap<String, Pair<Int, GlideCandidate>>(geometric.size * 2)
         geometric.forEachIndexed { idx, c -> geoByWord[c.word] = idx to c }
         val baseCost = geoBest.cost.coerceIn(0.08f, 0.55f)
@@ -572,7 +572,8 @@ object CyGlideNeuralDecoder {
             fused[n.word] = GlideCandidate(n.word, cost, shape, n.listed || (geoMatch?.second?.listed == true))
         }
         // 几何独有候选（如极长短语或神经束宽外词）：排在神经高置信候选之后作为备选保留。
-        val neuralFloor = baseCost + (if (neural.size >= 2) (topNeural - neural.last().score).coerceIn(1.5f, 6.0f) else 3.5f) * NEURAL_NAT_SCALE
+        val lastNeural = neural.lastOrNull()
+        val neuralFloor = baseCost + (if (neural.size >= 2 && lastNeural != null) (topNeural - lastNeural.score).coerceIn(1.5f, 6.0f) else 3.5f) * NEURAL_NAT_SCALE
         for ((idx, g) in geometric.withIndex()) {
             if (g.word in fused) continue
             val penalty = if (geoTight && idx == 0) 0.09f else 0.16f + idx * 0.04f

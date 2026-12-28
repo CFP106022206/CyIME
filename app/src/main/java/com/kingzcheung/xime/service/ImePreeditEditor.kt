@@ -237,11 +237,12 @@ internal class ImePreeditEditor(private val service: XimeInputMethodService) {
             val usesMergedGroups = profile.layout == com.kingzcheung.xime.settings.InputLayout.MERGED14 ||
                 com.kingzcheung.xime.settings.CustomKeyboardLayouts.forSchema(session.schemaId)?.mergedGroups.orEmpty().any { it.length > 1 }
             // 输入框显示模式下在编码中间改字，也把整串分词结果同步给 UI/输入框，避免光标处出现截断分词或无空格尾巴。
+            val rawPreedit = fullRawPreedit
             val uiResult = if (!session.isT9 && changed && caret < text.length && !usesMergedGroups &&
                 profile.scheme != com.kingzcheung.xime.settings.InputScheme.STROKE &&
                 profile.scheme != com.kingzcheung.xime.settings.InputScheme.ZHUYIN &&
-                !fullRawPreedit.isNullOrEmpty() && fullRawPreedit!!.startsWith(session.protectedText)) {
-                result.copy(preeditText = fullRawPreedit!!)
+                !rawPreedit.isNullOrEmpty() && rawPreedit.startsWith(session.protectedText)) {
+                result.copy(preeditText = rawPreedit)
             } else result
             val next = session.copy(expectedInput = result.inputText, text = text, caret = caret,
                 t9RemainingDigits = if (session.isT9) engine.t9GetRemainingDigits() else "", automaticBreaks = breaks)

@@ -130,7 +130,7 @@ object GlideKinematics {
         }
 
         val targetStep = max(minPitch * STEP_KEYS, rawArc / (MAX_FRAMES - 1))
-        val m = (rawArc / targetStep).toInt().coerceIn(3, MAX_FRAMES - 1) + 1
+        val m = (rawArc / targetStep).toInt().coerceAtLeast(3).coerceAtMost(MAX_FRAMES - 1) + 1
         val fx = FloatArray(m)
         val fy = FloatArray(m)
         val ft = if (ct != null) FloatArray(m) else null
@@ -156,7 +156,7 @@ object GlideKinematics {
         val relSpeed = FloatArray(m) { 1f }
         val accel = FloatArray(m)
         val dwell = FloatArray(m)
-        if (ft != null && ft.last() > ft.first() + 8f) {
+        if (ft != null && ft.isNotEmpty() && ft[ft.size - 1] > ft[0] + 8f) {
             val rawVel = FloatArray(m)
             for (i in 0 until m) {
                 val lo = (i - 1).coerceAtLeast(0)
@@ -425,16 +425,16 @@ object GlideKinematics {
                 continue
             }
             val d = profile.keys[k].centerAnisotropicDistance(fx[i], fy[i], profile.colPitch, profile.rowPitch)
-            if (k == currentKey && visits.isNotEmpty()) {
-                val v = visits.last()
-                v.exitFrame = i
-                if (d < v.bestDist) {
-                    v.bestDist = d
-                    v.bestFrame = i
+            val prevVisit = visits.lastOrNull()
+            if (k == currentKey && prevVisit != null) {
+                prevVisit.exitFrame = i
+                if (d < prevVisit.bestDist) {
+                    prevVisit.bestDist = d
+                    prevVisit.bestFrame = i
                 }
-                v.maxTurnInVisit = max(v.maxTurnInVisit, turnRad[i])
-                v.maxDwellInVisit = max(v.maxDwellInVisit, dwell[i])
-                v.minAccelInVisit = min(v.minAccelInVisit, accel[i])
+                prevVisit.maxTurnInVisit = max(prevVisit.maxTurnInVisit, turnRad[i])
+                prevVisit.maxDwellInVisit = max(prevVisit.maxDwellInVisit, dwell[i])
+                prevVisit.minAccelInVisit = min(prevVisit.minAccelInVisit, accel[i])
             } else {
                 visits += RawVisit(
                     keyIndex = k,
@@ -526,9 +526,9 @@ object GlideKinematics {
                 mergedClusters += mutableListOf(ev)
                 continue
             }
-            val prevCluster = mergedClusters.last()
-            val prevAnchor = prevCluster.maxByOrNull { it.turnAngle } ?: prevCluster.last()
-            if (!prevAnchor.isStart) {
+            val prevCluster = mergedClusters.lastOrNull()
+            val prevAnchor = prevCluster?.maxByOrNull { it.turnAngle } ?: prevCluster?.lastOrNull()
+            if (prevCluster != null && prevAnchor != null && !prevAnchor.isStart) {
                 val frameGap = ev.frame - prevAnchor.frame
                 val arcGapPitch = frameGap * frameStep / minPitch
                 val eitherIsTurn = max(prevAnchor.turnAngle, ev.turnAngle) >= 0.72f // >= ~41 deg
@@ -546,10 +546,10 @@ object GlideKinematics {
 
         // 若首/尾紧挨着擦过起手/落手邻键（< 0.55 键宽且无转向），并入起止槽位竞争。
         if (mergedClusters.size >= 3) {
-            val first = mergedClusters.first()
+            val first = mergedClusters[0]
             val second = mergedClusters[1]
-            val secEv = second.first()
-            if (!secEv.isEnd && secEv.turnAngle < 0.55f &&
+            val secEv = second.firstOrNull()
+            if (secEv != null && !secEv.isEnd && secEv.turnAngle < 0.55f &&
                 secEv.frame * frameStep / profile.keyUnit.coerceAtLeast(1f) < 0.52f
             ) {
                 first.addAll(second)
@@ -557,10 +557,10 @@ object GlideKinematics {
             }
         }
         if (mergedClusters.size >= 3) {
-            val last = mergedClusters.last()
+            val last = mergedClusters[mergedClusters.size - 1]
             val beforeLast = mergedClusters[mergedClusters.size - 2]
-            val befEv = beforeLast.last()
-            if (!befEv.isStart && befEv.turnAngle < 0.55f &&
+            val befEv = beforeLast.lastOrNull()
+            if (befEv != null && !befEv.isStart && befEv.turnAngle < 0.55f &&
                 (m - 1 - befEv.frame) * frameStep / profile.keyUnit.coerceAtLeast(1f) < 0.52f
             ) {
                 beforeLast.addAll(last)
@@ -714,7 +714,7 @@ object GlideKinematics {
                         h.copy(targetProb = damped)
                     } else h
                 }.sortedByDescending { it.targetProb }
-                val newTop = dampedHyps.first().targetProb
+                val newTop = dampedHyps.firstOrNull()?.targetProb ?: topHyp.targetProb
                 slots[idx] = GlideAnchorSlot(
                     slotIndex = slot.slotIndex,
                     centerFrame = slot.centerFrame,
@@ -746,7 +746,7 @@ object GlideKinematics {
         var sumDy = 0f
         var weightSum = 0f
         for (s in anchors) {
-            val top = s.hypotheses.first()
+            val top = s.hypotheses.firstOrNull() ?: continue
             val secondProb = s.hypotheses.getOrNull(1)?.targetProb ?: 0f
             // 仅采用主目标明显占优的清晰锚点估计偏手，避免歧义边界点拉偏。
             if (top.targetProb - secondProb < 0.22f) continue
@@ -760,10 +760,10 @@ object GlideKinematics {
         val meanDx = sumDx / weightSum
         val meanDy = sumDy / weightSum
         // 死区滤波：小于 0.12 键距的微差不挪动；最大不超过 0.50 键距。
-        val maxBiasX = profile.colPitch * 0.50f
-        val maxBiasY = profile.rowPitch * 0.50f
-        val bx = if (abs(meanDx) < profile.colPitch * 0.12f) 0f else meanDx.coerceIn(-maxBiasX, maxBiasX)
-        val by = if (abs(meanDy) < profile.rowPitch * 0.12f) 0f else meanDy.coerceIn(-maxBiasY, maxBiasY)
+        val maxBiasX = (profile.colPitch * 0.50f).coerceAtLeast(0f)
+        val maxBiasY = (profile.rowPitch * 0.50f).coerceAtLeast(0f)
+        val bx = if (abs(meanDx) < profile.colPitch * 0.12f) 0f else meanDx.coerceAtLeast(-maxBiasX).coerceAtMost(maxBiasX)
+        val by = if (abs(meanDy) < profile.rowPitch * 0.12f) 0f else meanDy.coerceAtLeast(-maxBiasY).coerceAtMost(maxBiasY)
         return bx to by
     }
 

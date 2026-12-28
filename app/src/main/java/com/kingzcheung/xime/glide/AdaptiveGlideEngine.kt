@@ -184,7 +184,8 @@ internal class LayoutShapeExpert private constructor(
             val minPath = if (profile.ambiguityEntropyBits >= 1.15f) T9Glide.MIN_PATH else {
                 // 宽扁或高窄按键自适应最小滑行门限，确保双键短音节（de、ni、si）不被拒之门外
                 val aspect = (profile.rowPitch / profile.colPitch.coerceAtLeast(1f)).coerceIn(0.55f, 1.8f)
-                min(GlideDecoder.MIN_PATH_KEYS, 0.62f * aspect).coerceIn(0.42f, GlideDecoder.MIN_PATH_KEYS)
+                val maxMinPath = GlideDecoder.MIN_PATH_KEYS.coerceAtLeast(0.42f)
+                min(GlideDecoder.MIN_PATH_KEYS, 0.62f * aspect).coerceAtLeast(0.42f).coerceAtMost(maxMinPath)
             }
             val tokenToCode = profile.keys.associate { it.token to it.codes[0] }
 
@@ -226,7 +227,7 @@ internal class LayoutShapeExpert private constructor(
             }
             // 按各桶最高词频词排序代表签名，使 GlideDecoder 的 LB_Keogh 剪枝与先验顺序完全一致。
             val orderedSignatures = buckets.entries
-                .sortedBy { it.value.first().priorNorm }
+                .sortedBy { it.value.firstOrNull()?.priorNorm ?: Float.MAX_VALUE }
                 .map { it.key }
             val tokenSyllables = syllables?.mapNotNull { profile.physicalTokenString(it) }?.distinct()
 
@@ -303,8 +304,9 @@ internal object GlideDynamicFusion {
         val topNeuralScore = activeNeural.firstOrNull()?.score ?: 0f
         val secondNeuralScore = activeNeural.getOrNull(1)?.score ?: (topNeuralScore - 2.5f)
         val neuralMarginNats = (topNeuralScore - secondNeuralScore).coerceAtLeast(0f)
-        val worstNeuralCost = if (activeNeural.isNotEmpty()) {
-            0.16f + ((topNeuralScore - activeNeural.last().score).coerceIn(1.0f, 8.5f)) * CyGlideNeuralDecoder.NEURAL_NAT_SCALE
+        val lastNeuralScore = activeNeural.lastOrNull()?.score
+        val worstNeuralCost = if (lastNeuralScore != null) {
+            0.16f + ((topNeuralScore - lastNeuralScore).coerceIn(1.0f, 8.5f)) * CyGlideNeuralDecoder.NEURAL_NAT_SCALE
         } else 0.45f
         // 当几何拟合极紧（如真人清晰笔画 shape <= 0.35）时，神经未召回词的缺失代价保持温和上界，确保真前 3 不被截断！
         val missingNeuralCap = if (bestShape <= 0.35f && trajectory.trajectoryQuality >= 0.52f) 0.26f else 0.46f
@@ -506,7 +508,7 @@ internal object GlideDynamicFusion {
         val seq = ArrayList<Int>(word.length)
         for (ch in word) {
             val k = profile.primaryKeyForChar(ch)
-            if (k >= 0 && (seq.isEmpty() || seq.last() != k)) seq += k
+            if (k >= 0 && seq.lastOrNull() != k) seq += k
         }
         if (seq.isEmpty()) return 0f
 
@@ -628,7 +630,9 @@ object AdaptiveGlideEngine {
         ) {
             val (bx, by) = trajectory.biasCorrectedCoords()
             val biasCands = shapeExpert.decode(bx, by, ts = evalTs, relaxed = false, limit = poolLimit)
-            if (biasCands.isNotEmpty() && (shapeCands.isEmpty() || biasCands.first().cost + 0.02f < shapeCands.first().cost)) {
+            val topBias = biasCands.firstOrNull()
+            val topShape = shapeCands.firstOrNull()
+            if (topBias != null && (topShape == null || topBias.cost + 0.02f < topShape.cost)) {
                 shapeCands = mergeShapeLists(biasCands, shapeCands, poolLimit)
             }
         }

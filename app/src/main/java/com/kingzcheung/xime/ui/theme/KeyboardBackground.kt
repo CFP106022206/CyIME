@@ -126,7 +126,7 @@ internal fun sampleLinearGradientAt(colors: List<Color>, angleDeg: Int, nx: Floa
     val lenSq = (dx * dx + dy * dy).coerceAtLeast(1e-6f)
     val t = (((nx - start.x) * dx + (ny - start.y) * dy) / lenSq).coerceIn(0f, 1f)
     val scaled = t * (colors.size - 1)
-    val idx = scaled.toInt().coerceIn(0, colors.size - 2)
+    val idx = scaled.toInt().coerceAtLeast(0).coerceAtMost((colors.size - 2).coerceAtLeast(0))
     return lerp(colors[idx], colors[idx + 1], (scaled - idx).coerceIn(0f, 1f))
 }
 
@@ -175,8 +175,8 @@ internal fun sampleImageBottomEdgeColor(
             val dstX = aspectW * ((col + 0.5f) / sampleCols)
             val normX = (dstX - frame.left) / frame.width
             val argb = if (normX in 0f..1f && normY in 0f..1f) {
-                val px = (normX * (srcW - 1)).roundToInt().coerceIn(0, srcW - 1)
-                val py = (normY * (srcH - 1)).roundToInt().coerceIn(0, srcH - 1)
+                val px = (normX * (srcW - 1)).roundToInt().coerceAtLeast(0).coerceAtMost((srcW - 1).coerceAtLeast(0))
+                val py = (normY * (srcH - 1)).roundToInt().coerceAtLeast(0).coerceAtMost((srcH - 1).coerceAtLeast(0))
                 val raw = bitmap.getPixel(px, py)
                 val a = (raw ushr 24) and 0xFF
                 if (a >= 250) raw else {
