@@ -77,15 +77,21 @@ fun JapaneseKanaKeyboardLayout(
     var directKana by remember(storedDirectKana) { mutableStateOf(storedDirectKana) }
     var directKatakana by remember(storedDirectKatakana) { mutableStateOf(storedDirectKatakana) }
     val dragSpace = LocalKeyDragSpace.current
+    val gapLight = rememberKeyGapLight()
     KeyboardKeySpacingScope(modifier, columns = 5f, verticalInset = bottomPaddingDp.dp, gridBottomMargin = 0.dp,
         policy = KeyVisualPolicy.T9, allowShrink = isFloatingMode, applyGutter = true,
         growthSpacing = keySpacingX?.value to keySpacingY?.value) { bodyModifier ->
+    val resolvedCornerRadius = com.kingzcheung.xime.ui.theme.currentThemeLook()
+        ?.resolveCornerRadius(keyCornerRadius, LocalKeyboardKeyVisualMetrics.current.capShortEdge)
+        ?: com.kingzcheung.xime.ui.theme.KeyShapes.current.radius(keyCornerRadius)
     CompositionLocalProvider(
-        LocalKeyCornerRadius provides keyCornerRadius,
+        LocalKeyCornerRadius provides resolvedCornerRadius,
         LocalKeyVisualPadding provides PaddingValues(horizontal = (keySpacingX ?: 2.dp), vertical = (keySpacingY ?: 2.dp)),
         LocalShiftSlideTargets provides ctrlTargets.takeIf { onCtrlShortcut != null },
+        LocalKeyGapLight provides gapLight,
     ) {
         Box(bodyModifier.fillMaxSize()) {
+        KeyGapLightLayer(gapLight, Modifier.matchParentSize())
         Row(Modifier.fillMaxSize()
             .onGloballyPositioned { ctrlTargets.track(it, dragSpace) }
             .background(if (LocalKeyboardInputPreferences.current.frostedGlass.enabled) Color.Transparent else keyboardBackgroundColor)
@@ -129,7 +135,9 @@ fun JapaneseKanaKeyboardLayout(
                             shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius)
                     }
                 }
-                SwipeableIconKeyButton(icon = rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowLeft),
+                val kanaIconStyle = com.kingzcheung.xime.ui.theme.currentThemeLook()?.iconStyle
+                SwipeableIconKeyButton(
+                    icon = rememberVectorPainter(com.kingzcheung.xime.ui.theme.ThemeIcons.arrowLeft(kanaIconStyle) ?: Icons.AutoMirrored.Filled.KeyboardArrowLeft),
                     onClick = { onKeyPress("japanese_left") }, onLongClick = { onKeyPressDown?.invoke("japanese_left"); onKeyPress("japanese_left") },
                     backgroundColor = specialKeyBackgroundColor, iconColor = specialKeyTextColor, modifier = Modifier.weight(1f).testTag("kana-left").semantics { contentDescription = "光标左移" },
                     onPress = { onKeyPressDown?.invoke("japanese_left") }, shadowEnabled = shadowEnabled)
@@ -204,7 +212,9 @@ fun JapaneseKanaKeyboardLayout(
                     backgroundColor = specialKeyBackgroundColor, iconColor = specialKeyTextColor,
                     modifier = Modifier.weight(1f).testTag("kana-delete"), onPress = { onKeyPressDown?.invoke("delete") },
                     shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius)
-                SwipeableIconKeyButton(icon = rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowRight),
+                val kanaRightIconStyle = com.kingzcheung.xime.ui.theme.currentThemeLook()?.iconStyle
+                SwipeableIconKeyButton(
+                    icon = rememberVectorPainter(com.kingzcheung.xime.ui.theme.ThemeIcons.arrowRight(kanaRightIconStyle) ?: Icons.AutoMirrored.Filled.KeyboardArrowRight),
                     onClick = { onKeyPress("japanese_right") }, onLongClick = { onKeyPressDown?.invoke("japanese_right"); onKeyPress("japanese_right") },
                     backgroundColor = specialKeyBackgroundColor, iconColor = specialKeyTextColor, modifier = Modifier.weight(1f).testTag("kana-right").semantics { contentDescription = "光标右移" },
                     onPress = { onKeyPressDown?.invoke("japanese_right") }, shadowEnabled = shadowEnabled)

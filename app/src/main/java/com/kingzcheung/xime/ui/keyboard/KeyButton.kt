@@ -180,6 +180,9 @@ fun KeyButton(
     readerClick: (() -> Unit)? = null,
     /** 已由调用方算好含毛玻璃在内的最终底色（如表情/颜文字选中态），不再经 frostedKeyColor 二次改色。 */
     directFill: Boolean = false,
+    /** 手势由外层完全接管时（如 CtrlSymbolKeyButton），关闭内层手势并允许传入外层真实长按时限 [customHoldMillis]。 */
+    gesturesEnabled: Boolean = true,
+    customHoldMillis: Long? = null,
 ) {
     var ownPressed by remember { mutableStateOf(false) }
     val release = keyReleaseOrShared(onRelease, onPress != null)
@@ -225,13 +228,13 @@ fun KeyButton(
             .fillMaxHeight()
             .fillMaxWidth()
             .screenReaderKey(text, readerClick ?: { currentActions.run { onPress(); try { onTap() } finally { onRelease() } } })
-            .pointerInput(Unit) { detectExclusiveKeyGestures { currentActions } }
+            .then(if (gesturesEnabled) Modifier.pointerInput(Unit) { detectExclusiveKeyGestures { currentActions } } else Modifier)
             .padding(scaledKeyVisualPadding())
             .keyGlow(Modifier.then(shadowModifier)
             .clip(keyClipShape)
             .pressableKeyFill(effectiveBg, textColor, isHighlighted, directFill) { ownPressed || externalPressed },
                 // 键缝动效的长按进度：这个键有长按动作才画。
-                gapLightHoldMillis = keyActions.longPressDelayMillis(
+                gapLightHoldMillis = customHoldMillis ?: keyActions.longPressDelayMillis(
                     androidx.compose.ui.platform.LocalViewConfiguration.current.longPressTimeoutMillis)),
         contentAlignment = Alignment.Center
     ) {
@@ -406,6 +409,8 @@ fun SwipeableKeyButton(
      */
     ctrlShortcutLetter: Char? = null,
     isTypingKey: Boolean = letterGroup != null,
+    /** 外层自带长按（如语言键长按弹方案列表）时显式指定键缝长按进度时限。 */
+    customHoldMillis: Long? = null,
 ) {
     val customLayout = LocalCustomLayout.current
     val letterGeometry = LocalLetterGeometry.current
@@ -913,8 +918,8 @@ fun SwipeableKeyButton(
             ) {
                 shiftHovered || slideHovered || (isPressed && !longPressShown && shiftTargets?.sliding != true)
             },
-                // 键缝动效的长按进度：按这个键实际生效的那套手势算（角标长按、长按菜单、九键数字），没有长按就不画。
-                gapLightHoldMillis = effectiveActions.longPressDelayMillis(
+                // 键缝动效的长按进度：按这个键实际生效的那套手势算（角标长按、长按菜单、九键数字或外层长按），没有长按就不画。
+                gapLightHoldMillis = customHoldMillis ?: effectiveActions.longPressDelayMillis(
                     androidx.compose.ui.platform.LocalViewConfiguration.current.longPressTimeoutMillis),
                 slideLit = slideGlow)
             .then(if (hexagonal) Modifier.honeycombLabelArea() else Modifier),
@@ -1279,7 +1284,8 @@ fun IconKeyButton(
                 functionDepth = glassFunctionKeyDepth(backgroundColor),
             ))
             .keyHeldHighlight(ctrlEnterHovered), materialLevel = com.kingzcheung.xime.ui.theme.MaterialLevel.RAISED, gapLight = gapLight,
-                gapLightTrigger = gapLightTrigger),
+                gapLightHoldMillis = if (hasLongClick) androidx.compose.ui.platform.LocalViewConfiguration.current.longPressTimeoutMillis else null,
+                gapLightTrigger = gapLightTrigger, capsule = isCapsule),
         contentAlignment = Alignment.Center
     ) {
         if (enterStyle == ThemeEnterStyle.SOFT_COMPOUND && !frostedGlass.enabled && maxWidth >= 40.dp && maxHeight >= 28.dp) {
@@ -1482,7 +1488,9 @@ fun SwipeableIconKeyButton(
             .background(feedbackColors.background)
             .keyHeldHighlight(ctrlEnterHovered || (isPressed && feedback == KeyFlickFeedback.NORMAL)), materialLevel = com.kingzcheung.xime.ui.theme.MaterialLevel.RAISED,
                 glowVisibility = if (feedback == KeyFlickFeedback.NORMAL) 1f else 1f - (flickPreview?.progress ?: 0f),
-                gapLight = gapLight)
+                gapLight = gapLight,
+                gapLightHoldMillis = if (onLongClick != null || onLongPressOnce != null) androidx.compose.ui.platform.LocalViewConfiguration.current.longPressTimeoutMillis else null,
+                capsule = isCapsule)
             .then(if (honeycombEdge != null) Modifier.honeycombLabelArea(half = true) else Modifier),
         contentAlignment = Alignment.Center
     ) {

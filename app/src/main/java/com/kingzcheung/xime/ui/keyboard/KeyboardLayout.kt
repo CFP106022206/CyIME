@@ -754,7 +754,9 @@ fun KeyboardLayout(
         LocalLetterGlide provides (glideEnabled || keyboardInk != null),
         LocalLetterDragClaimKeys provides (if (keyboardInk != null) KEYBOARD_HANDWRITING_CLAIM_KEYS
             else com.kingzcheung.xime.glide.GlideTracker.MIN_SPAN_KEYS),
-        LocalKeyCornerRadius provides kbKey.cornerRadius.dp,
+        LocalKeyCornerRadius provides (com.kingzcheung.xime.ui.theme.currentThemeLook()
+            ?.resolveCornerRadius(kbKey.cornerRadius.dp, LocalKeyboardKeyVisualMetrics.current.capShortEdge)
+            ?: com.kingzcheung.xime.ui.theme.KeyShapes.current.radius(kbKey.cornerRadius.dp)),
         LocalEnterKeyColors provides KeyboardKeyColors(
             KeyboardThemes.getEnterKeyColor(uiState.themeId, uiState.isDarkTheme),
             KeyboardThemes.getEnterKeyTextColor(uiState.themeId, uiState.isDarkTheme),
@@ -1351,7 +1353,7 @@ fun KeyboardLayout(
                                         textColor = keyTextColor,
                                         modifier = Modifier.weight(if (bottomWeighted) (renderSpans?.getOrNull(2)?.getOrNull(bottomKeys.indexOf(key))
                                             ?: bottomWeight(key)) +
-                                            (if (key === bottomKeys.last()) fourteenMExtra else 0f) else 1f)
+                                            (if (key === bottomKeys.lastOrNull()) fourteenMExtra else 0f) else 1f)
                                             .testTag("qwerty-key:$key"),
                                         swipeText = swipeUpText,
                                         accentLongPressPriority = longPressLabels != null && KeysConfigHelper.longPressLetters(isAsciiMode).isNotEmpty(),
@@ -2476,13 +2478,17 @@ internal fun ShiftCapsKeyButton(
                 }
             }
             .padding(scaledKeyVisualPadding())
-            // 键缝动效：Shift 自己按下不画线，只登记位置，大写出现时从它扩开。
-            .then(keyGapLightSource(GapLightKind.NONE, caseAnchor = true))
-            .then(if (liquidCap) Modifier.liquidGlassCap(shadowModifier.clip(keyClipShape).background(colors.background),
-                keyCornerRadius, LocalKeyboardInputPreferences.current.keyHighlightEnabled)
-                else (if (honeycombEdge != null) Modifier.honeycombCap() else shadowModifier)
+            // 键缝动效与炫光统一：Shift 同样享受键面炫光、回弹与圆角长按进度，并登记 caseAnchor 供大写扩散。
+            .then(if (honeycombEdge != null) Modifier.honeycombCap() else Modifier)
+            .keyGlow(
+                cap = (if (honeycombEdge != null) Modifier else shadowModifier)
                     .clip(keyClipShape)
-                    .background(colors.background).visualMaterial(VisualStyles.current, keyCornerRadius, com.kingzcheung.xime.ui.theme.MaterialLevel.RAISED)),
+                    .background(colors.background),
+                materialLevel = com.kingzcheung.xime.ui.theme.MaterialLevel.RAISED,
+                gapLight = GapLightKind.NONE,
+                gapLightHoldMillis = if (currentTapKey != null || splitLabel) SHIFT_TAP_KEY_HOLD_MS else 0L,
+                caseAnchor = true,
+            ),
         contentAlignment = Alignment.Center
     ) {
         // 空心箭头＝小写，实心＝下一个字母大写，实心加底横线＝大写锁定。

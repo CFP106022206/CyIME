@@ -354,7 +354,10 @@ private fun T9KeyboardSwipeOverlay(
         }
     }
 
-    CompositionLocalProvider(LocalKeyCornerRadius provides keyCornerRadius, LocalLongPressMenuKeyboard provides longPressMenuKeyboard,
+    val resolvedCornerRadius = com.kingzcheung.xime.ui.theme.currentThemeLook()
+        ?.resolveCornerRadius(keyCornerRadius, LocalKeyboardKeyVisualMetrics.current.capShortEdge)
+        ?: com.kingzcheung.xime.ui.theme.KeyShapes.current.radius(keyCornerRadius)
+    CompositionLocalProvider(LocalKeyCornerRadius provides resolvedCornerRadius, LocalLongPressMenuKeyboard provides longPressMenuKeyboard,
         LocalT9GlideKeys provides glideKeys,
         LocalT9KeyNeighbors provides t9KeyNeighbors,
         LocalKeyGapLight provides gapLight) {
@@ -1029,10 +1032,13 @@ private fun T9ActionColumn(
         // 「空格上滑输入 0」开着时 0 在空格上滑，这个键一直是「→」（用户 11-22）：没有候选时点它光标右移、左右滑移光标。
         val arrowOnly = LocalKeyboardInputPreferences.current.t9SpaceSwipeUpZero && !nextCandidate
         val onCursorMove = LocalKeyboardInputActions.current.onCursorMove
+        val iconStyle = com.kingzcheung.xime.ui.theme.currentThemeLook()?.iconStyle
+        val rightArrowVec = com.kingzcheung.xime.ui.theme.ThemeIcons.arrowRight(iconStyle)
+            ?: Icons.AutoMirrored.Filled.KeyboardArrowRight
         if (!mergeZero) NineKeyButton(
             isTypingKey = !nextCandidate && !arrowOnly,
             digit = "", letters = if (nextCandidate) "下一项" else if (arrowOnly) "光标右移" else "0",
-            icon = if (nextCandidate || arrowOnly) rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowRight) else null,
+            icon = if (nextCandidate || arrowOnly) rememberVectorPainter(rightArrowVec) else null,
             // 箭头只占图标框中间一小块，按退格等功能图标的视觉高度放大（用户 10-24：太小看不清）。
             iconSizeDp = T9NextCandidateIconDp,
             onClick = {
@@ -1453,6 +1459,7 @@ internal fun NineKeyButton(
         flickDigitLongPress && digit.isNotEmpty() &&
             (prefs.t9FlickLettersActive || LocalT9GlideKeys.current != null || prefs.letterLongPressMenu)
     }
+    val navIconStyle = com.kingzcheung.xime.ui.theme.currentThemeLook()?.iconStyle
     SwipeableKeyButton(
         text = letters,
         isTypingKey = isTypingKey,
@@ -1465,12 +1472,12 @@ internal fun NineKeyButton(
         swipeLeftText = if (onSwipeLeft != null) "上一项" else null,
         // 有箭头图标时左滑预览也是箭头（左箭头 = 上一项），不出汉字（用户 10-25）。
         swipeLeftIcon = if (onSwipeLeft != null && icon != null)
-            rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowLeft) else null,
+            rememberVectorPainter(com.kingzcheung.xime.ui.theme.ThemeIcons.arrowLeft(navIconStyle) ?: Icons.AutoMirrored.Filled.KeyboardArrowLeft) else null,
         // 左滑上一项、右滑下一项成对（用户 10-25）。
         onSwipeRight = onSwipeRight,
         swipeRightText = if (onSwipeRight != null) "下一项" else null,
         swipeRightIcon = if (onSwipeRight != null && icon != null)
-            rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowRight) else null,
+            rememberVectorPainter(com.kingzcheung.xime.ui.theme.ThemeIcons.arrowRight(navIconStyle) ?: Icons.AutoMirrored.Filled.KeyboardArrowRight) else null,
         onClick = onClick,
         backgroundColor = backgroundColor,
         textColor = textColor,
@@ -1568,11 +1575,14 @@ internal fun ResetKey(
         val hintSize = 10f * adaptiveHintScale(contentScale)
         val backspaceIconSize = keyIconSizeDp(maxWidth.value, maxHeight.value)
         val hintOffset = KeyboardKeyMetrics.hintOffsetDp(maxHeight.value, hintSize, density.fontScale, contentScale)
+        val iconStyle = com.kingzcheung.xime.ui.theme.currentThemeLook()?.iconStyle
+        val themedRefresh = com.kingzcheung.xime.ui.theme.ThemeIcons.refresh(iconStyle)
+        val refreshScale = if (themedRefresh != null) 1f else ResetIconGlyphScale
         Icon(
-            imageVector = Icons.Default.Refresh,
+            imageVector = themedRefresh ?: Icons.Default.Refresh,
             contentDescription = "重输",
             tint = textColor,
-            modifier = Modifier.size((backspaceIconSize * ResetIconGlyphScale).dp)
+            modifier = Modifier.size((backspaceIconSize * refreshScale).dp)
         )
 
         // 键太矮放不下时只留图标，文字不能压在图标上。字形与退格同高，按退格的图标框判断，两键同时藏或同时显示。

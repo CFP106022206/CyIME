@@ -210,11 +210,13 @@ internal class KeyGapLightField {
     var running by mutableStateOf(false)
         private set
 
-    private class Spot(var coordinates: LayoutCoordinates, var pads: FloatArray)
+    private class Spot(var coordinates: LayoutCoordinates, var pads: FloatArray, var capsule: Boolean = false)
 
     private class Pulse(
         val pull: Boolean,
         val left: Float, val top: Float, val right: Float, val bottom: Float,
+        val capLeft: Float, val capTop: Float, val capRight: Float, val capBottom: Float,
+        val capRadius: Float,
         val routes: List<GapRoute>,
         val reach: Float, val dash: Float,
         val durationNanos: Long,
@@ -252,6 +254,7 @@ internal class KeyGapLightField {
         val token: Any,
         val left: Float, val top: Float, val right: Float, val bottom: Float,
         val capLeft: Float, val capTop: Float, val capRight: Float, val capBottom: Float,
+        val capRadius: Float,
         val durationNanos: Long,
     ) {
         var start = -1L
@@ -300,6 +303,10 @@ internal class KeyGapLightField {
     private val netKeys = HashMap<Any, Int>()
     /** 每个键四个数：键帽在光层里的左、上、右、下。 */
     private var caps = FloatArray(0)
+    /** 每个键的实际键帽圆角（像素；胶囊键取短边一半）。 */
+    private var capRadii = FloatArray(0)
+    /** 每个键是否为胶囊圆角。 */
+    private var capCapsules = BooleanArray(0)
     /** 每个键四个数：键格（键帽往外到键缝中线，对齐以后的）在光层里的左、上、右、下；没进网的键第一个数是 NaN。 */
     private var cells = FloatArray(0)
     private var capCount = 0
@@ -320,9 +327,10 @@ internal class KeyGapLightField {
     }
 
     /** 键帽的位置；[pads] 是键帽到键格四边的内边距（左、上、右、下，像素）。 */
-    internal fun place(token: Any, coordinates: LayoutCoordinates, pads: FloatArray) {
+    internal fun place(token: Any, coordinates: LayoutCoordinates, pads: FloatArray, capsule: Boolean = false) {
         val spot = spots[token]
-        if (spot == null) spots[token] = Spot(coordinates, pads) else { spot.coordinates = coordinates; spot.pads = pads }
+        if (spot == null) spots[token] = Spot(coordinates, pads, capsule)
+        else { spot.coordinates = coordinates; spot.pads = pads; spot.capsule = capsule }
         net = null
     }
 
@@ -337,6 +345,8 @@ internal class KeyGapLightField {
         return runCatching {
             val frames = FloatArray(spots.size * 4)
             val boxes = FloatArray(spots.size * 4)
+            val radii = FloatArray(spots.size)
+            val capsules = BooleanArray(spots.size)
             netKeys.clear()
             var count = 0
             var padX = 0f
@@ -347,6 +357,9 @@ internal class KeyGapLightField {
                 val pads = spot.pads
                 boxes[count * 4] = box.left; boxes[count * 4 + 1] = box.top
                 boxes[count * 4 + 2] = box.right; boxes[count * 4 + 3] = box.bottom
+                val halfShort = min(box.width, box.height).coerceAtLeast(0f) / 2f
+                capsules[count] = spot.capsule
+                radii[count] = if (spot.capsule) halfShort else min(cornerRadius, halfShort)
                 frames[count * 4] = box.left - pads[0]; frames[count * 4 + 1] = box.top - pads[1]
                 frames[count * 4 + 2] = box.right + pads[2]; frames[count * 4 + 3] = box.bottom + pads[3]
                 padX += (pads[0] + pads[2]) / 2f
@@ -367,6 +380,8 @@ internal class KeyGapLightField {
             gapX = padX / count
             gapY = padY / count
             caps = boxes
+            capRadii = radii
+            capCapsules = capsules
             cells = grid
             capCount = count
             gutters = gapLightRowGutters(grid, count)
@@ -578,6 +593,7 @@ internal class KeyGapLightField {
         holds += Hold(
             token, net.left(key), net.top(key), net.right(key), net.bottom(key),
             caps[base], caps[base + 1], caps[base + 2], caps[base + 3],
+            resolveKeyCapRadius(key),
             millis * 1_000_000L,
         )
         running = true
@@ -592,7 +608,14 @@ internal class KeyGapLightField {
         }
     }
 
-    /** 长按走满的那一下：从这个键往外放一次范围大一半的按键动效。 */
+    private fun resolveKeyCapRadius(key: Int): Float {
+        val base = key * 4
+        if (base + 3 >= caps.size) return cornerRadius
+        val halfShort = min(caps[base + 2] - caps[base], caps[base + 3] - caps[base + 1]).coerceAtLeast(0f) / 2f
+        return if (key < capCapsules.size && capCapsules[key]) halfShort else min(cornerRadius, halfShort)
+    }
+
+    /** 长按走满的那一下：从这个键往外放一次范围大一半的按键动效（保持键帽圆角，绝不退化成直角方框）。 */
     private fun burst(hold: Hold, frameNanos: Long) {
         val config = config
         val net = net ?: return
@@ -602,7 +625,9 @@ internal class KeyGapLightField {
         val routes = if (config.style == KeyGapLightStyle.TRACE) net.routes(key, reach) else emptyList()
         if (pulses.size >= GAP_LIGHT_MAX_PULSES) pulses.removeAt(0)
         pulses += Pulse(
-            false, hold.left, hold.top, hold.right, hold.bottom, routes, reach,
+            false, hold.left, hold.top, hold.right, hold.bottom,
+            hold.capLeft, hold.capTop, hold.capRight, hold.capBottom, hold.capRadius,
+            routes, reach,
             dash = net.unit * (.45f + config.tail * .9f),
             durationNanos = scaled(GAP_LIGHT_PRESS_MS.toFloat(), motionScale?.scaleFactor ?: 1f),
         ).also { it.start = frameNanos - GAP_LIGHT_LEAD_NANOS }   // 走满的这一帧就亮，不等下一帧
@@ -632,9 +657,16 @@ internal class KeyGapLightField {
         if (!net.has(key)) return
         val reach = net.unit * config.reach
         val routes = if (config.style == KeyGapLightStyle.TRACE) net.routes(key, reach) else emptyList()
+        val base = key * 4
+        val capL = if (base + 3 < caps.size) caps[base] else net.left(key) + gapX
+        val capT = if (base + 3 < caps.size) caps[base + 1] else net.top(key) + gapY
+        val capR = if (base + 3 < caps.size) caps[base + 2] else net.right(key) - gapX
+        val capB = if (base + 3 < caps.size) caps[base + 3] else net.bottom(key) - gapY
         if (pulses.size >= GAP_LIGHT_MAX_PULSES) pulses.removeAt(0)
         pulses += Pulse(
-            pull, net.left(key), net.top(key), net.right(key), net.bottom(key), routes, reach,
+            pull, net.left(key), net.top(key), net.right(key), net.bottom(key),
+            capL, capT, capR, capB, resolveKeyCapRadius(key),
+            routes, reach,
             dash = net.unit * (.45f + config.tail * .9f),
             durationNanos = scaled(GAP_LIGHT_PRESS_MS.toFloat(), scale),
         )
@@ -771,7 +803,6 @@ internal class KeyGapLightField {
         val maxGrowX = gapX * 2f
         val maxGrowY = gapY * 2f
         if (maxGrowX < .25f && maxGrowY < .25f) return
-        val innerRadius = CornerRadius(cornerRadius)
         val alpha = config.brightness.coerceIn(0f, 1f)
         for (index in holds.indices) {
             val hold = holds[index]
@@ -781,9 +812,10 @@ internal class KeyGapLightField {
             val growX = gapLightHoldGrow(progress, maxGrowX)
             val growY = gapLightHoldGrow(progress, maxGrowY)
             if (growX < .25f && growY < .25f) continue
+            val innerRadius = CornerRadius(hold.capRadius)
             val outerRadius = CornerRadius(
-                gapLightHoldOuterRadius(cornerRadius, growX),
-                gapLightHoldOuterRadius(cornerRadius, growY),
+                gapLightHoldOuterRadius(hold.capRadius, growX),
+                gapLightHoldOuterRadius(hold.capRadius, growY),
             )
             ring.rewind()
             ring.fillType = PathFillType.EvenOdd
@@ -906,12 +938,19 @@ internal class KeyGapLightField {
         }
     }
 
-    /** 线路：键边一圈先亮，短线沿键缝网往外走，头是实的，后面分级变淡。 */
+    /** 线路：键边一圈圆角轮廓先亮，短线沿键缝网往外走，头是实的，后面分级变淡。 */
     private fun DrawScope.drawTrace(pulse: Pulse, progress: Float, config: KeyGapLightConfig, color: Color,
         lineAcross: Float, lineAlong: Float) {
         if (lineAcross < .5f && lineAlong < .5f) return
         val box = gapLightCut(progress, .35f) * config.brightness
-        if (box > 0f) frame(pulse.left, pulse.top, pulse.right, pulse.bottom, lineAcross, lineAlong, color, box)
+        if (box > 0f) {
+            roundedFrame(
+                pulse.capLeft, pulse.capTop, pulse.capRight, pulse.capBottom, pulse.capRadius,
+                expandX = gapX, expandY = gapY,
+                across = max(lineAcross, gapY * 2f), along = max(lineAlong, gapX * 2f),
+                color = color, alpha = box,
+            )
+        }
         val reached = pulse.reach * gapLightEase(progress)
         val fade = gapLightCut(progress, .75f) * config.brightness
         if (fade <= 0f) return
@@ -964,7 +1003,12 @@ internal class KeyGapLightField {
             val alpha = gapLightCut(local, .55f) * config.brightness * (1f - layer * .28f)
             if (alpha <= 0f) continue
             if (config.style == KeyGapLightStyle.FRAME) {
-                frame(pulse.left - grow, pulse.top - grow, pulse.right + grow, pulse.bottom + grow, line, line, color, alpha)
+                roundedFrame(
+                    pulse.capLeft, pulse.capTop, pulse.capRight, pulse.capBottom, pulse.capRadius,
+                    expandX = gapX + grow, expandY = gapY + grow,
+                    across = line, along = line,
+                    color = color, alpha = alpha,
+                )
             } else {
                 val cx = (pulse.left + pulse.right) / 2f
                 val cy = (pulse.top + pulse.bottom) / 2f
@@ -979,19 +1023,30 @@ internal class KeyGapLightField {
         }
     }
 
-    /** 一个硬边的框：四条实心的边，线的中心压在框上。[across] 是上下两条边的粗细，[along] 是左右两条。 */
-    private fun DrawScope.frame(left: Float, top: Float, right: Float, bottom: Float, across: Float, along: Float,
-        color: Color, alpha: Float) {
-        val h = across / 2f
-        val v = along / 2f
-        if (across >= .5f) {
-            block(left - v, top - h, right + v, top + h, color, alpha, vertical = false)
-            block(left - v, bottom - h, right + v, bottom + h, color, alpha, vertical = false)
-        }
-        if (along >= .5f) {
-            block(left - v, top + h, left + v, bottom - h, color, alpha, vertical = true)
-            block(right - v, top + h, right + v, bottom - h, color, alpha, vertical = true)
-        }
+    /** 与键帽同心圆角的轮廓环（含胶囊圆头）：线的中心落在键帽外扩 [expandX]/[expandY] 处，不再画成 90° 直角方框。 */
+    private fun DrawScope.roundedFrame(
+        capLeft: Float, capTop: Float, capRight: Float, capBottom: Float, capRadius: Float,
+        expandX: Float, expandY: Float, across: Float, along: Float,
+        color: Color, alpha: Float,
+    ) {
+        if (alpha <= 0f || (across < .5f && along < .5f)) return
+        val halfX = along / 2f
+        val halfY = across / 2f
+        val outX = (expandX + halfX).coerceAtLeast(0f)
+        val outY = (expandY + halfY).coerceAtLeast(0f)
+        val inX = (expandX - halfX).coerceAtLeast(0f)
+        val inY = (expandY - halfY).coerceAtLeast(0f)
+        ring.rewind()
+        ring.fillType = PathFillType.EvenOdd
+        ring.addRoundRect(RoundRect(
+            capLeft - outX, capTop - outY, capRight + outX, capBottom + outY,
+            CornerRadius(gapLightHoldOuterRadius(capRadius, outX), gapLightHoldOuterRadius(capRadius, outY)),
+        ))
+        ring.addRoundRect(RoundRect(
+            capLeft - inX, capTop - inY, capRight + inX, capBottom + inY,
+            CornerRadius(gapLightHoldOuterRadius(capRadius, inX), gapLightHoldOuterRadius(capRadius, inY)),
+        ))
+        drawPath(ring, color, alpha = alpha.coerceIn(0f, 1f))
     }
 
     /**
@@ -1021,10 +1076,10 @@ internal class KeyGapLightField {
         mask?.let { return it }
         val path = Path()
         path.fillType = PathFillType.EvenOdd
-        val radius = CornerRadius(cornerRadius)
         for (index in 0 until capCount) {
             val left = cells[index * 4]
             if (left.isNaN()) continue
+            val radius = CornerRadius(resolveKeyCapRadius(index))
             path.addRect(Rect(left, cells[index * 4 + 1], cells[index * 4 + 2], cells[index * 4 + 3]))
             path.addRoundRect(RoundRect(caps[index * 4], caps[index * 4 + 1], caps[index * 4 + 2], caps[index * 4 + 3], radius))
         }
@@ -1117,6 +1172,8 @@ internal fun keyGapLightSource(
     slideLit: Boolean = false,
     /** 手柄、遥控器能走到这里（1.16）：左栏这种整块面板不算，里面每一项自己登记（见 GamepadFocus.kt）。 */
     gamepad: Boolean = true,
+    /** 是否为全圆头胶囊键（圆角取短边一半）。 */
+    capsule: Boolean = false,
 ): Modifier {
     // 手柄焦点和键缝动效开不开无关，先登记。
     val gamepadModifier = if (gamepad) gamepadTarget() else Modifier
@@ -1133,6 +1190,7 @@ internal fun keyGapLightSource(
     }
     val currentKind by rememberUpdatedState(kind)
     val currentPads by rememberUpdatedState(pads)
+    val currentCapsule by rememberUpdatedState(capsule)
     val currentHold by rememberUpdatedState(holdMillis)
     val currentTrigger by rememberUpdatedState(trigger)
     if (trigger != null) {
@@ -1149,7 +1207,7 @@ internal fun keyGapLightSource(
     val penWrites by rememberUpdatedState(LocalPenWritesOnKeyboard.current)
     val penScope = rememberCoroutineScope()
     return gamepadModifier
-        .onGloballyPositioned { field.place(token, it, currentPads) }
+        .onGloballyPositioned { field.place(token, it, currentPads, currentCapsule) }
         .pointerInput(field) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -1168,7 +1226,7 @@ internal fun keyGapLightSource(
                         if (!consumed && !moved && !lit) {
                             lit = true
                             field.press(token, kind)
-                            if (kind != GapLightKind.RISE && kind != GapLightKind.SWEEP && hold != null) {
+                            if (hold != null) {
                                 holdStarted = true
                                 field.holdStart(token, (hold - PEN_PRESS_LIGHT_DELAY_MS).coerceAtLeast(1L))
                             }
@@ -1215,10 +1273,9 @@ internal fun keyGapLightSource(
                     return@awaitEachGesture
                 }
                 field.press(token, kind)
-                if (kind == GapLightKind.RISE || kind == GapLightKind.SWEEP) {
-                    // 键自己会报点按（[KeyGapLightTrigger.tap]）时听它的，这里不猜。
-                    if (currentTrigger != null) return@awaitEachGesture
-                    // 没接的键：旁观到松手。没拖动、也没按成长按，才算点了一下。
+                val hold = currentHold
+                if ((kind == GapLightKind.RISE || kind == GapLightKind.SWEEP) && currentTrigger == null && hold == null) {
+                    // 没接 trigger 且无长按的 RISE/SWEEP：旁观到松手。没拖动、也没按成长按，才算点了一下。
                     var moved = false
                     var upTime = -1L
                     while (true) {
@@ -1230,22 +1287,35 @@ internal fun keyGapLightSource(
                     if (upTime >= 0L && !moved && upTime - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis) {
                         field.tap(token, kind)
                     }
-                } else {
-                    val hold = currentHold ?: return@awaitEachGesture
-                    // 长按进度：旁观到长按会被取消的那一刻。和按键手势同一套规则——松手、横竖任一方向挪出触摸阈值、
-                    // 同一个键上又按下一根手指，长按都不算了。
+                } else if (hold != null) {
+                    // 长按进度：打字键与外围功能键（空格、回车、删除、语言、符号、Shift）统一显示圆角长按进度。
+                    var moved = false
+                    var upTime = -1L
                     field.holdStart(token, hold)
                     try {
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) break
-                            if (event.changes.any { it.id != down.id && it.pressed && !it.previousPressed }) break
-                            val moved = change.position - down.position
-                            if (abs(moved.x) > viewConfiguration.touchSlop || abs(moved.y) > viewConfiguration.touchSlop) break
+                            if (!change.pressed) {
+                                upTime = change.uptimeMillis
+                                break
+                            }
+                            if (event.changes.any { it.id != down.id && it.pressed && !it.previousPressed }) {
+                                moved = true
+                                break
+                            }
+                            val delta = change.position - down.position
+                            if (abs(delta.x) > viewConfiguration.touchSlop || abs(delta.y) > viewConfiguration.touchSlop) {
+                                moved = true
+                                break
+                            }
                         }
                     } finally {
                         field.holdEnd(token)
+                    }
+                    if ((kind == GapLightKind.RISE || kind == GapLightKind.SWEEP) && currentTrigger == null &&
+                        upTime >= 0L && !moved && upTime - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis) {
+                        field.tap(token, kind)
                     }
                 }
             }

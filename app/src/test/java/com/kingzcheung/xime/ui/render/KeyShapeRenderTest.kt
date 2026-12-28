@@ -21,8 +21,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -288,9 +290,11 @@ class KeyShapeRenderTest {
         var dark by mutableStateOf(false)
         var schema by mutableStateOf("pinyin_14jian")
         var upper by mutableStateOf(true)
+        var spaceZero by mutableStateOf(false)
         var composing by mutableStateOf(false)
         var previewMode by mutableStateOf(false)
         var cardGridMode by mutableStateOf(false)
+        var effectPreviewMode by mutableStateOf(false)
         var rev by mutableStateOf(0)
 
         val candState = mutableStateOf(CandidateState())
@@ -303,13 +307,32 @@ class KeyShapeRenderTest {
                 chineseUppercaseKeyLabels = upper,
                 swipeUpHints = true,
                 swipeDownHints = true,
+                t9SpaceSwipeUpZero = spaceZero,
+                t9MergeZeroIntoEnter = spaceZero,
             )
             XimeTheme(darkTheme = dark, themeId = themeId) {
                 CompositionLocalProvider(
                     LocalThemeLook provides scheme.look,
                     LocalKeyboardInputPreferences provides prefs,
                 ) {
-                    if (cardGridMode) {
+                    if (effectPreviewMode) {
+                        Box(
+                            Modifier
+                                .requiredWidth(380.dp)
+                                .testTag("design-shot")
+                                .background(MaterialTheme.colorScheme.surface)
+                                .padding(14.dp),
+                        ) {
+                            com.kingzcheung.xime.ui.settings.KeyEffectThemedMiniPreview(
+                                com.kingzcheung.xime.viewmodel.KeyEffectUiState(
+                                    keyHighlightEnabled = true,
+                                    keyGlowEnabled = true,
+                                    keyAnimationEnabled = true,
+                                    gapLight = com.kingzcheung.xime.settings.KeyGapLightConfig(enabled = true),
+                                ),
+                            )
+                        }
+                    } else if (cardGridMode) {
                         androidx.compose.foundation.layout.Row(
                             Modifier
                                 .requiredWidth(380.dp)
@@ -386,12 +409,12 @@ class KeyShapeRenderTest {
         ).save(app)
         try {
             for ((d, suffix) in listOf(false to "light", true to "dark")) {
-                for ((sc, scName) in listOf("pinyin_14jian" to "14key", "rime_ice" to "26key")) {
+                for ((sc, scName) in listOf("pinyin_14jian" to "14key", "rime_ice" to "26key", "t9_pinyin" to "t9")) {
                     KeysConfigHelper.setActiveKeyboardSchema(sc)
                     SettingsPreferences.getPrefsPublic(app).edit().putString("keyboard_theme", FlatThemes.SAGE_ID).commit()
                     ThemeLooks.select(FlatThemes.SAGE_ID)
                     rule.runOnIdle {
-                        previewMode = false; cardGridMode = false; themeId = FlatThemes.SAGE_ID; dark = d; schema = sc; upper = true
+                        effectPreviewMode = false; previewMode = false; cardGridMode = false; themeId = FlatThemes.SAGE_ID; dark = d; schema = sc; upper = true
                         composing = false; candState.value = CandidateState()
                         vm.resetKeyboard(false, sc); rev++
                     }
@@ -456,6 +479,46 @@ class KeyShapeRenderTest {
                 previewMode = false; cardGridMode = true; dark = true; rev++
             }
             capture("theme-cards-tier.png")
+
+            // 柔光·鼠尾草九键开启「空格上滑输入 0 + 去掉 0 键回车加高」，核对胶囊空格右上角 0 不被半圆边遮挡
+            KeysConfigHelper.setActiveKeyboardSchema("t9_pinyin")
+            SettingsPreferences.getPrefsPublic(app).edit()
+                .putString("keyboard_theme", FlatThemes.SAGE_ID)
+                .putBoolean(KeyboardInputPreferences.T9_SPACE_UP_ZERO_KEY, true)
+                .putBoolean(KeyboardInputPreferences.T9_MERGE_ZERO_ENTER_KEY, true)
+                .commit()
+            ThemeLooks.select(FlatThemes.SAGE_ID)
+            rule.runOnIdle {
+                effectPreviewMode = false; previewMode = false; cardGridMode = false
+                themeId = FlatThemes.SAGE_ID; dark = false; schema = "t9_pinyin"; upper = true; spaceZero = true
+                candState.value = CandidateState()
+                vm.resetKeyboard(false, "t9_pinyin"); rev++
+            }
+            capture("sage-light-t9-space-zero.png")
+            SettingsPreferences.getPrefsPublic(app).edit()
+                .putBoolean(KeyboardInputPreferences.T9_SPACE_UP_ZERO_KEY, false)
+                .putBoolean(KeyboardInputPreferences.T9_MERGE_ZERO_ENTER_KEY, false)
+                .commit()
+            rule.runOnIdle { spaceZero = false }
+
+            // 柔光·鼠尾草浅色「按键效果」迷你预览：长按 W 键 240ms 捕获浅色炫光 + 圆角长按进度轮廓
+            SettingsPreferences.getPrefsPublic(app).edit().putString("keyboard_theme", FlatThemes.SAGE_ID).commit()
+            ThemeLooks.select(FlatThemes.SAGE_ID)
+            rule.runOnIdle {
+                effectPreviewMode = true; previewMode = false; cardGridMode = false
+                themeId = FlatThemes.SAGE_ID; dark = false; rev++
+            }
+            rule.waitForIdle()
+            rule.mainClock.autoAdvance = false
+            val wNode = rule.onNode(hasText("W"), useUnmergedTree = true)
+            wNode.performTouchInput { down(center) }
+            rule.mainClock.advanceTimeBy(240L)
+            rule.waitForIdle()
+            capture("sage-light-keyeffect-hold.png")
+            wNode.performTouchInput { up() }
+            rule.mainClock.advanceTimeBy(120L)
+            rule.mainClock.autoAdvance = true
+            rule.runOnIdle { effectPreviewMode = false; rev++ }
 
             // 4) 交流群反馈核对：柔和蓝 26 键角标大小 100%（默认）vs 130%（接近 Gboard 清晰大角标）
             KeysConfigHelper.setActiveKeyboardSchema("rime_ice")
