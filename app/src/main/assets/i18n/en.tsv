@@ -3784,6 +3784,7 @@ Tab S8+ 全拼九键实测。	Measured on Tab S8+ with full-pinyin 9-key.
 按本机配置选：{0} ({1})	Choose by this device's specs: {0} ({1})
 性能开销：{0}	Performance cost: {0}
 性能开销(已开的 {0} 组合计)：{1}	Performance cost ({0} groups on in total): {1}
+iOS	iOS
 iOS 渐变	iOS gradient
 不加	None
 本机实测 {0} 项	{0} measured on this device
@@ -5766,6 +5767,9 @@ Qwen3-ASR 0.6B · 录音和字幕精修	Qwen3-ASR 0.6B · Refines recordings and
 候选显示全部表情	All emoji in candidates
 包含非常用及更多新表情（如 🧋、🕴）；关闭时只出常用表情	Include less common and more emoji (e.g. 🧋, 🕴); off shows common emoji only
 要先打开「候选里显示表情」	Turn on “Emoji in candidates” first
+中文手写增强模型（CyInk-Zh）	Chinese neural handwriting model (CyInk-Zh)
+可选增强：免疫倒笔顺并强化双字连写与 8,105 规范字识别；安装后自动启用，删除后回退默认手写模型。	Optional upgrade: stroke-order invariant recognition for 8,105 characters and 2-character cursive words; enabled automatically once installed, falls back to the default model if removed.
+空间条带金字塔 2D 骨干（8,555 类笔顺无关）配双字切分边界网络，倒笔顺与双字连写识别更准。	Spatial strip-pyramid 2D backbone (8,555 classes, stroke-order invariant) with 2-character boundary network for better reversed-stroke and cursive 2-character accuracy.
 识别方式	Recognition
 文字格式	Text formatting
 联网与隐私	Network & privacy
@@ -5850,3 +5854,24 @@ Qwen3-ASR 0.6B · 录音和字幕精修	Qwen3-ASR 0.6B · Refines recordings and
 配置接口密钥	Configure API key
 语音服务来源	Speech service source
 英文错词按整词匹配且不区分大小写；中文按字面替换，不会对已替换的文字连环套用。	English rules match whole words case-insensitively; Chinese rules replace literally without chaining on already-replaced text.
+一次识别	First-pass recognition
+二次校正	Second-pass refinement
+不使用	None
+X-ASR 整句	X-ASR full-sentence
+可下载的语音包	Available speech packs
+配置向导	Setup guide
+按语种设置自动选择、一次识别与二次校正模型	Configure automatic selection, first-pass, and second-pass models per language
+长录音与音视频转写的整段复听精修	Full-pass refinement for audio and video transcription
+后台与悬浮实时字幕的复听设置	Refinement options for background and floating live captions
+连续语音、蓝牙耳机收音、屏蔽外放音与隔空输入	Continuous listening, Bluetooth mic, audio ducking, and remote dictation
+自动补全标点符号与停顿空格	Auto-insert punctuation marks and pause spaces
+按词表自动替换常认错的同音词	Auto-replace commonly misrecognized homophones using custom rules
+在线文本校正与在线语音识别接口配置	Online text refinement and online speech recognition endpoints
+说话时使用的首轮识别模型（点此可手动指定）	Primary recognizer while speaking (tap to override manually)
+不使用二次校正，直接采用一次识别结果	Skip second-pass refinement and keep first-pass output directly
+不做二次校正，直接采用一次识别结果	Do not run a second pass; use first-pass recognition directly
+当前一次识别已为整句定稿，无需二次校正	Current first-pass recognizer already finalizes full sentences
+当前一次识别模型本身为整句定稿，无需二次校正	This first-pass recognizer already finalizes full sentences
+选「不使用」时只运行一次识别模型，省去停顿后的二次计算。	Choosing "None" runs only the first-pass model without extra post-pause compute.
+复听方式	Replay mode
+整段复听	Full-pass replay

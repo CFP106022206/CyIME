@@ -1058,21 +1058,25 @@ fun CandidateBar(
 
                     val editor = LocalInlineQuickActionEditor.current
                     if (editor?.active == true && callbacks.onSaveQuickActions != null) {
+                        val iconStyle = com.kingzcheung.xime.ui.theme.currentThemeLook()?.iconStyle
                         Spacer(modifier = Modifier.width(4.dp))
                         KeyboardToolbarButton(callbacks.onSaveQuickActions, iconButtonContainer,
                             modifier = Modifier.testTag("toolbar-save").onGloballyPositioned {
                                 editor.saveBounds = it.boundsInRoot()
                             }, slotWidth = toolbarSlot) {
-                            Icon(Icons.Default.Check, contentDescription = "保存排列", tint = protectedVisuals.textColor,
-                                modifier = Modifier.size(24.dp))
+                            Icon(com.kingzcheung.xime.ui.theme.ThemeIcons.check(iconStyle) ?: Icons.Default.Check,
+                                contentDescription = "保存排列", tint = protectedVisuals.textColor,
+                                modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current))
                         }
                     } else if (page is KeyboardPage.Overlay && page.route is OverlayRoute.Menu &&
                         callbacks.onEditQuickActions != null) {
+                        val iconStyle = com.kingzcheung.xime.ui.theme.currentThemeLook()?.iconStyle
                         Spacer(modifier = Modifier.width(4.dp))
                         KeyboardToolbarButton(callbacks.onEditQuickActions, iconButtonContainer,
                             modifier = Modifier.testTag("toolbar-edit"), slotWidth = toolbarSlot) {
-                            Icon(Icons.Default.Edit, contentDescription = "编辑排列", tint = protectedVisuals.textColor,
-                                modifier = Modifier.size(22.dp))
+                            Icon(com.kingzcheung.xime.ui.theme.ThemeIcons.railEdit(iconStyle) ?: Icons.Default.Edit,
+                                contentDescription = "编辑排列", tint = protectedVisuals.textColor,
+                                modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current))
                         }
                     } else if (callbacks.onHideKeyboard != null) {
                         Spacer(modifier = Modifier.width(4.dp))
@@ -1137,21 +1141,26 @@ fun CandidateBar(
                 )
             }
             if (rightCloses || rightHides) {
+                val iconStyle = com.kingzcheung.xime.ui.theme.currentThemeLook()?.iconStyle
                 if (closeAtRight) {
                     // 和下面收起键盘、空闲时的收起键同一格：同一个位置先关候选／联想，再点就收起键盘。
                     KeyboardToolbarButton({ callbacks.onCancelInput?.invoke() }, edgePressedFill,
                         modifier = Modifier.testTag("candidate-close-right"), restingFill = edgeButtonFill,
                         slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
-                        Icon(Icons.Default.Close, contentDescription = if (closesAssociation) "关闭联想" else "取消输入",
+                        Icon(com.kingzcheung.xime.ui.theme.ThemeIcons.close(iconStyle) ?: Icons.Default.Close,
+                            contentDescription = if (closesAssociation) "关闭联想" else "取消输入",
                             tint = protectedVisuals.textColor, modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current))
                     }
                 } else if (state !is CandidateBarState.Idle && !rightClearShown && callbacks.onHideKeyboard != null) {
                     KeyboardToolbarButton(callbacks.onHideKeyboard, edgePressedFill,
                         modifier = Modifier.testTag("candidate-hide"), restingFill = edgeButtonFill,
                         slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
-                        Icon(if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardArrowDown,
+                        val hideIcon = com.kingzcheung.xime.ui.theme.ThemeIcons.hideKeyboard(isVoiceSticky, iconStyle)
+                            ?: if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardArrowDown
+                        val hideSize = (if (iconStyle != null) 22.dp else 24.dp) * LocalCandidateSizeFactor.current
+                        Icon(hideIcon,
                             contentDescription = if (isVoiceSticky) "收起成悬浮条" else "收起键盘",
-                            tint = protectedVisuals.textColor, modifier = Modifier.size(24.dp * LocalCandidateSizeFactor.current))
+                            tint = protectedVisuals.textColor, modifier = Modifier.size(hideSize))
                     }
                 }
             } else if (state !is CandidateBarState.Idle && (candidatePageExpanded || hasAnyMore || isGlidePreview)) {
@@ -1217,10 +1226,14 @@ private fun HideKeyboardButton(
     tint: Color,
     slotWidth: androidx.compose.ui.unit.Dp?,
 ) {
+    val iconStyle = com.kingzcheung.xime.ui.theme.currentThemeLook()?.iconStyle
+    val hideIcon = com.kingzcheung.xime.ui.theme.ThemeIcons.hideKeyboard(isVoiceSticky, iconStyle)
+        ?: if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardArrowDown
+    val hideSize = (if (iconStyle != null) 22.dp else 24.dp) * LocalCandidateSizeFactor.current
     KeyboardToolbarButton(onHide, background, modifier = Modifier.testTag("toolbar-hide"), slotWidth = slotWidth) {
-        Icon(if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardArrowDown,
+        Icon(hideIcon,
             contentDescription = if (isVoiceSticky) "收起成悬浮条" else "收起键盘",
-            tint = tint, modifier = Modifier.size(24.dp * LocalCandidateSizeFactor.current))
+            tint = tint, modifier = Modifier.size(hideSize))
     }
 }
 

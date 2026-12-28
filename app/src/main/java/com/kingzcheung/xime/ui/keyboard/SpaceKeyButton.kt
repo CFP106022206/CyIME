@@ -465,10 +465,15 @@ fun SpaceKeyButton(
                         radius = reach * voiceSpread.value, center = Offset(x, size.height / 2f))
                 }
             },
-                // 键缝动效：空格真的输入了一下，一块光从空格往上走到顶边；按住移光标时色块跟着手指。
-                gapLight = GapLightKind.RISE, gapLightTrigger = gapLightTrigger),
+                // 键缝动效：空格真的输入了一下，一块光从空格往上走到顶边；按住移光标时色块跟着手指；长按有同款胶囊长按进度。
+                gapLight = GapLightKind.RISE,
+                gapLightHoldMillis = if (voiceLock?.locked == true && voiceOn) null else settings.spaceHoldDelayMs,
+                gapLightTrigger = gapLightTrigger,
+                capsule = isCapsule),
         contentAlignment = Alignment.Center
     ) {
+        val cornerEndPadding = if (isCapsule) (maxHeight * 0.36f).coerceAtLeast(14.dp) else 5.dp
+        val cornerTopPadding = if (isCapsule) 3.dp else 2.dp
         val iconSize = keyIconSizeDp(maxWidth.value, maxHeight.value)
         val labelHeight = (maxHeight.value - iconSize).coerceAtLeast(1f)
         val labelSize = minOf(keyLabelSizeSp(schemaName, 10f,
@@ -513,7 +518,8 @@ fun SpaceKeyButton(
             val keyH = maxHeight.value
             Box(Modifier.matchParentSize().testTag("space-swipe-up-label").semantics { contentDescription = "空格" }) {
                 KeyFlickLabel(KeyFlickPreview(swipeUpLabel, swipeUpProgress, KeyFlickOrigin.TOP_END), textColor,
-                    keyW, keyH, cornerSize, size)
+                    keyW, keyH, cornerSize, size,
+                    cornerInsetEnd = cornerEndPadding, cornerInsetTop = cornerTopPadding)
             }
         } else if (cursorActive) {
             SpaceCursorHint(textColor, maxWidth.value, maxHeight.value, density.fontScale, !settings.hideFunctionKeyHints)
@@ -698,7 +704,7 @@ fun SpaceKeyButton(
                 fontSize = cornerSize.sp, lineHeight = (cornerSize * 1.2f).sp, maxLines = 1, softWrap = false,
                 fontFamily = AppFonts.keyFontFamily,
                 modifier = Modifier.align(Alignment.TopEnd)
-                    .padding(top = 2.dp, end = 5.dp).testTag("space-corner-label")
+                    .padding(top = cornerTopPadding, end = cornerEndPadding).testTag("space-corner-label")
                     .keyFace(settings.blindTyping && cornerLabel.singleOrNull()?.isDigit() == true))
         }
     }

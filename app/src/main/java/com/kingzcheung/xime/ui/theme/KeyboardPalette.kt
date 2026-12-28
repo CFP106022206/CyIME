@@ -168,6 +168,7 @@ object TransparentGlassTheme {
     internal fun glassKeyBase(color: Color): Color = when (color) {
         keyDark -> Color(0xFF1C1C1C)
         functionDark -> Color(0xFF353535)
+        functionLight -> Color(0xFFD5D9E0)
         else -> color
     }
 
@@ -178,7 +179,7 @@ object TransparentGlassTheme {
     internal fun isLightFunctionKey(color: Color): Boolean = color == functionLight
 
     fun create() = PureBlackTheme.create().copy(
-        id = ID, name = "iOS 渐变",
+        id = ID, name = "iOS",
         keyboardBgLight = surfaceLight, candidateBarBgLight = surfaceLight, surfaceLight = surfaceLight,
         keyBgDark = keyDark,
         specialKeyLight = functionLight, enterKeyLight = functionLight,
