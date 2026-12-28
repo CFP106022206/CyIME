@@ -88,9 +88,10 @@ object CustomImageTheme {
 
     /** 图片上压的遮罩（0 不压，越大图片越淡、按键文字越清楚）；浅色默认 30%、深色默认 70%，各自独立保存。 */
     fun veil(context: Context, dark: Boolean): Float {
-        val fallback = defaultVeil(dark)
-        return SettingsPreferences.getPrefsPublic(context).getFloat(if (dark) KEY_VEIL_DARK else KEY_VEIL_LIGHT, fallback)
-            .takeIf { it.isFinite() }?.coerceIn(0f, MAX_VEIL) ?: fallback
+        val prefs = SettingsPreferences.getPrefsPublic(context)
+        val raw = if (dark) prefs.getFloat(KEY_VEIL_DARK, DEFAULT_VEIL_DARK)
+            else prefs.getFloat(KEY_VEIL_LIGHT, DEFAULT_VEIL_LIGHT)
+        return raw.takeIf { it.isFinite() }?.coerceIn(0f, MAX_VEIL) ?: defaultVeil(dark)
     }
 
     fun setVeil(context: Context, dark: Boolean, value: Float) {
