@@ -320,8 +320,9 @@ class AsrModelManager(private val context: Context) {
         SpeechPlanner.plan(SpeechPolicy.load(context), scenario, language, DeviceTier.PHONE, plannedInstalled())
     }.getOrNull()
 
-    /** 这一场景、这种语言，调度表选不选 [model] 再认一遍；表里没有这种语言（没测过）时不选，留初稿。 */
+    /** 这一场景、这种语言，调度表选不选 [model] 再认一遍；表里没有这种语言（没测过）时不选，留初稿。日语实测千问不如 SenseVoice 且会编词，一律禁用。 */
     internal fun refinesWith(model: String, scenario: SpeechScenario, language: String): Boolean {
+        if (model == "qwen3" && language == "ja") return false
         if (model == "qwen3") manualQwen(scenario)?.let { return it == QWEN_ON }
         return planned(scenario, language)?.uses(model) == true
     }

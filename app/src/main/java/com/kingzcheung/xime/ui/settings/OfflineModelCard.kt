@@ -1,26 +1,30 @@
 package com.kingzcheung.xime.ui.settings
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.automirrored.twotone.HelpOutline
+import androidx.compose.material.icons.automirrored.twotone.ShortText
 import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.twotone.AutoAwesome
+import androidx.compose.material.icons.twotone.EditNote
+import androidx.compose.material.icons.twotone.Mic
+import androidx.compose.material.icons.twotone.SpaceBar
+import androidx.compose.material.icons.twotone.Spellcheck
 import androidx.compose.material.icons.twotone.Tune
-import androidx.compose.material3.Icon
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,10 +41,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.kingzcheung.xime.model.ModelDownloadState
 import com.kingzcheung.xime.model.ModelManager
 import com.kingzcheung.xime.settings.InputLanguage
@@ -55,18 +59,21 @@ import com.kingzcheung.xime.speech.SpeechPlanner
 import com.kingzcheung.xime.speech.SpeechPolicy
 import com.kingzcheung.xime.speech.SpeechScenario
 import com.kingzcheung.xime.ui.i18n.Text
+import com.kingzcheung.xime.ui.theme.MaterialLevel
+import com.kingzcheung.xime.ui.theme.VisualStyles
+import com.kingzcheung.xime.ui.theme.visualMaterial
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-/** 听写手动列表的一行：组合编号、显示名、是否已下载、错字率与每秒语音计算耗时。 */
-internal data class ChoiceTableItem(
+internal const val SECOND_PASS_NONE = "none"
+
+/** 一次识别或二次校正的单个模型选项（不展开 M × N 笛卡尔积列表）。 */
+internal data class SingleStageModelOption(
     val id: String,
     val label: String,
-    val downloaded: Boolean,
-    val cerText: String,
-    val rtfText: String,
-    val requiredCatalogIds: List<String>,
+    val detail: String,
+    val catalogIds: List<String>,
 )
 
 /** 复听前后对比表的一行（从 speech-policy.json 实时求值）。 */
@@ -75,6 +82,12 @@ internal data class ReplayComparisonMetric(
     val offCer: String,
     val onCer: String,
 )
+
+/** 兼容旧设备测试直接挂载 OfflineModelCard()。 */
+@Composable
+fun OfflineModelCard() {
+    SpeechDictationModelSubPage()
+}
 
 internal fun enabledSpeechChoiceLanguages(context: android.content.Context): List<InputLanguage> =
     InputLanguage.speech.filter {
@@ -125,38 +138,179 @@ private fun choiceDisplayLabel(id: String, language: InputLanguage): String {
     return if (language == InputLanguage.JAPANESE) raw.removePrefix("日语 ") else raw
 }
 
-private fun buildChoiceTableItems(
-    context: android.content.Context,
-    manager: AsrModelManager,
+/** 将底层组合 ID（如 "paraformer:sensevoice,xasr"、"xstream:"、":sensevoice"）拆解为（一次识别, 二次校正）。 */
+internal fun splitDictationPlanId(planId: String, language: InputLanguage): Pair<String, String> {
+    val (draft, steps) = SpeechPlanner.parseId(planId)
+    if (draft == null) {
+        val whole = steps.firstOrNull() ?: "sensevoice"
+        return whole to SECOND_PASS_NONE
+    }
+    val second = when {
+        steps.isEmpty() -> SECOND_PASS_NONE
+        "xasr" in steps && language == InputLanguage.CHINESE -> "xasr"
+        else -> steps.lastOrNull() ?: SECOND_PASS_NONE
+    }
+    return draft to second
+}
+
+/** 将独立的（一次识别, 二次校正）合成为 AsrModelManager 支持的组合 ID。 */
+internal fun composeDictationPlanId(
     language: InputLanguage,
-): List<ChoiceTableItem> {
-    val policy = runCatching { SpeechPolicy.load(context) }.getOrNull()
+    primaryId: String,
+    secondPassId: String,
+    allowedChoices: List<String>,
+): String {
+    if (primaryId == "sensevoice") return ":sensevoice"
+    val candidates = when (secondPassId) {
+        SECOND_PASS_NONE -> listOf("$primaryId:")
+        "xasr" -> listOf("$primaryId:sensevoice,xasr", "$primaryId:sensevoice", "$primaryId:")
+        "sensevoice" -> listOf("$primaryId:sensevoice", "$primaryId:")
+        else -> listOf("$primaryId:$secondPassId", "$primaryId:")
+    }
+    return candidates.firstOrNull { it in allowedChoices }
+        ?: allowedChoices.firstOrNull { it.startsWith("$primaryId:") }
+        ?: allowedChoices.firstOrNull()
+        ?: ":sensevoice"
+}
+
+private fun primaryStageLabel(primaryId: String): String = when (primaryId) {
+    "xstream" -> "X-ASR 流式"
+    "paraformer" -> "Paraformer"
+    "zipformer" -> "Zipformer"
+    "zipformer-ja-int8" -> "Zipformer 轻量"
+    "zipformer-ja-fp32" -> "Zipformer 原版"
+    "sensevoice" -> "SenseVoice"
+    else -> primaryId
+}
+
+private fun secondStageLabel(secondId: String): String = when (secondId) {
+    SECOND_PASS_NONE -> "不使用"
+    "sensevoice" -> "SenseVoice"
+    "xasr" -> "X-ASR 整句"
+    else -> secondId
+}
+
+private fun primaryOptionsForLanguage(
+    language: InputLanguage,
+    ready: Set<String>,
+    currentPrimaryId: String,
+): List<SingleStageModelOption> = when (language) {
+    InputLanguage.CHINESE -> buildList {
+        add(SingleStageModelOption("xstream", "X-ASR 流式", "边说边出字 · 134 MB", listOf(SpeechModelCatalog.XSTREAM)))
+        add(SingleStageModelOption("paraformer", "Paraformer", "边说边出字 · 226 MB", listOf(SpeechModelCatalog.PARAFORMER)))
+        if (SpeechModelCatalog.ZIPFORMER in ready || currentPrimaryId == "zipformer") {
+            add(SingleStageModelOption("zipformer", "Zipformer", "边说边出字 · 133 MB", listOf(SpeechModelCatalog.ZIPFORMER)))
+        }
+        add(SingleStageModelOption("sensevoice", "SenseVoice", "停顿后整句出字 · 228 MB", listOf(SpeechModelCatalog.SENSEVOICE)))
+    }
+    InputLanguage.ENGLISH -> listOf(
+        SingleStageModelOption("paraformer", "Paraformer", "边说边出字 · 226 MB", listOf(SpeechModelCatalog.PARAFORMER)),
+        SingleStageModelOption("sensevoice", "SenseVoice", "停顿后整句出字 · 228 MB", listOf(SpeechModelCatalog.SENSEVOICE)),
+    )
+    InputLanguage.JAPANESE -> listOf(
+        SingleStageModelOption("zipformer-ja-int8", "Zipformer 轻量", "说话时显示预览，停顿后定稿 · 153 MB", listOf(SpeechModelCatalog.ZIPFORMER_JA_INT8)),
+        SingleStageModelOption("zipformer-ja-fp32", "Zipformer 原版", "说话时显示预览，停顿后定稿 · 586 MB", listOf(SpeechModelCatalog.ZIPFORMER_JA)),
+        SingleStageModelOption("sensevoice", "SenseVoice", "停顿后整句出字 · 228 MB", listOf(SpeechModelCatalog.SENSEVOICE)),
+    )
+    else -> listOf(
+        SingleStageModelOption("sensevoice", "SenseVoice", "停顿后整句出字 · 228 MB", listOf(SpeechModelCatalog.SENSEVOICE)),
+    )
+}
+
+private fun secondPassOptionsFor(
+    language: InputLanguage,
+    primaryId: String,
+    allowedChoices: List<String>,
+): List<SingleStageModelOption> {
+    val none = SingleStageModelOption(
+        id = SECOND_PASS_NONE,
+        label = "不使用",
+        detail = if (primaryId == "sensevoice" || language == InputLanguage.JAPANESE) {
+            "当前一次识别模型本身为整句定稿，无需二次校正"
+        } else {
+            "不做二次校正，直接采用一次识别结果"
+        },
+        catalogIds = emptyList(),
+    )
+    if (primaryId == "sensevoice" || language == InputLanguage.JAPANESE) return listOf(none)
+    return buildList {
+        add(none)
+        if ("$primaryId:sensevoice" in allowedChoices) {
+            add(
+                SingleStageModelOption(
+                    id = "sensevoice",
+                    label = "SenseVoice",
+                    detail = "停顿后重新识别并校正同音字 · 228 MB",
+                    catalogIds = listOf(SpeechModelCatalog.SENSEVOICE),
+                ),
+            )
+        }
+        if ("$primaryId:sensevoice,xasr" in allowedChoices) {
+            add(
+                SingleStageModelOption(
+                    id = "xasr",
+                    label = "X-ASR 整句",
+                    detail = "停顿后结合整句模型定稿（需 SenseVoice 与 X-ASR 整句）· 136 MB",
+                    catalogIds = listOf(SpeechModelCatalog.SENSEVOICE, SpeechModelCatalog.XASR),
+                ),
+            )
+        }
+    }
+}
+
+private fun formatPlanMetricsSummary(
+    policy: SpeechPolicy?,
+    language: InputLanguage,
+    planId: String,
+): String? {
+    val p = policy ?: return null
     val code = when (language) {
         InputLanguage.CHINESE -> "zh"
         InputLanguage.JAPANESE -> "ja"
-        else -> "en"
+        InputLanguage.ENGLISH -> "en"
+        else -> return null
     }
-    return manager.dictationChoices(language)
-        .filter { !it.startsWith("zipformer:") || manager.choiceDownloaded(it) }
-        .map { id ->
-            val (draft, steps) = SpeechPlanner.parseId(id)
-            val catalogIds = (listOfNotNull(draft) + steps).mapNotNull(::catalogIdOfPolicyModel)
-            val plan = policy?.let { SpeechPlanner.evaluate(it, code, id, true) }
-            val cer = plan?.expectedCer ?: Double.NaN
-            val speed = if (policy != null && plan != null) {
-                SpeechPlanner.speed(policy, plan, DeviceTier.PHONE)
-            } else {
-                Double.NaN
-            }
-            ChoiceTableItem(
-                id = id,
-                label = choiceDisplayLabel(id, language),
-                downloaded = manager.choiceDownloaded(id),
-                cerText = if (cer.isNaN()) "—" else "%.1f%%".format(Locale.ROOT, cer),
-                rtfText = if (speed.isNaN()) "—" else "%.2f".format(Locale.ROOT, speed),
-                requiredCatalogIds = catalogIds,
-            )
+    val plan = runCatching { SpeechPlanner.evaluate(p, code, planId, true) }.getOrNull() ?: return null
+    val cer = plan.expectedCer
+    val speed = runCatching { SpeechPlanner.speed(p, plan, DeviceTier.PHONE) }.getOrDefault(Double.NaN)
+    val parts = buildList {
+        if (!cer.isNaN()) add("错字率 %.1f%%".format(Locale.ROOT, cer))
+        if (!speed.isNaN()) add("耗时 %.2f 秒/秒".format(Locale.ROOT, speed))
+    }
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+}
+
+private fun resolveEffectiveAutoPlanId(
+    manager: AsrModelManager,
+    language: InputLanguage,
+    autoPlan: SpeechPlan?,
+    ready: Set<String>,
+): String {
+    if (autoPlan != null) {
+        return SpeechPlanner.idOf(autoPlan.draft, autoPlan.steps.map { it.model })
+    }
+    val runtimeMode = runCatching { manager.getSelectedModelId(language) }.getOrNull()
+    val runtimePlan = runtimeMode?.let { runCatching { manager.planIdOfMode(it) }.getOrNull() }
+    if (runtimePlan != null) {
+        return runtimePlan
+    }
+    return when (language) {
+        InputLanguage.ENGLISH -> when {
+            SpeechModelCatalog.PARAFORMER in ready && SpeechModelCatalog.SENSEVOICE in ready -> "paraformer:sensevoice"
+            SpeechModelCatalog.PARAFORMER in ready -> "paraformer:"
+            else -> ":sensevoice"
         }
+        InputLanguage.JAPANESE -> when {
+            SpeechModelCatalog.ZIPFORMER_JA in ready -> "zipformer-ja-fp32:"
+            SpeechModelCatalog.ZIPFORMER_JA_INT8 in ready -> "zipformer-ja-int8:"
+            SpeechModelCatalog.SENSEVOICE in ready -> ":sensevoice"
+            else -> "zipformer-ja-int8:"
+        }
+        else -> {
+            val mode = runCatching { manager.getSelectedModelId(language) }.getOrNull()
+            mode?.let { runCatching { manager.planIdOfMode(it) }.getOrNull() } ?: ":sensevoice"
+        }
+    }
 }
 
 private fun resolveAutoPlanLabel(
@@ -165,35 +319,14 @@ private fun resolveAutoPlanLabel(
     autoPlan: SpeechPlan?,
     ready: Set<String>,
 ): String {
-    if (autoPlan != null) {
-        val id = SpeechPlanner.idOf(autoPlan.draft, autoPlan.steps.map { it.model })
-        return choiceDisplayLabel(id, language)
-    }
-    if (speechPacks(language).none { it in ready }) {
+    if (autoPlan == null && speechPacks(language).none { it in ready }) {
         return "待下载语音包"
     }
-    return when (language) {
-        InputLanguage.ENGLISH -> when {
-            SpeechModelCatalog.PARAFORMER in ready && SpeechModelCatalog.SENSEVOICE in ready -> "Paraformer → SenseVoice"
-            SpeechModelCatalog.PARAFORMER in ready -> "Paraformer"
-            SpeechModelCatalog.SENSEVOICE in ready -> "SenseVoice"
-            else -> "默认方案"
-        }
-        InputLanguage.JAPANESE -> when {
-            SpeechModelCatalog.ZIPFORMER_JA in ready -> "Zipformer 原版"
-            SpeechModelCatalog.ZIPFORMER_JA_INT8 in ready -> "Zipformer 轻量"
-            SpeechModelCatalog.SENSEVOICE in ready -> "SenseVoice"
-            else -> "Zipformer 轻量"
-        }
-        else -> {
-            val mode = runCatching { manager.getSelectedModelId(language) }.getOrNull()
-            mode?.let { manager.planIdOfMode(it) }?.let { choiceDisplayLabel(it, language) } ?: "SenseVoice"
-        }
-    }
+    return choiceDisplayLabel(resolveEffectiveAutoPlanId(manager, language, autoPlan, ready), language)
 }
 
 /**
- * 「语音输入」详情子页：顶部中/英/日分段切换，自动选择整行开关，以及错字率与耗时按列对齐的手动指定表。
+ * 「语音输入」子页：原生分段语种切换 + 「自动选择」整行开关 + 独立解耦的「一次识别」与「二次校正」两项设置。
  */
 @Composable
 internal fun SpeechDictationModelSubPage(
@@ -201,8 +334,8 @@ internal fun SpeechDictationModelSubPage(
     onChoiceChanged: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    val palette = rememberSpeechUiPalette()
     val manager = remember { AsrModelManager(context) }
+    val policy = remember { runCatching { SpeechPolicy.load(context) }.getOrNull() }
     val models by ModelManager.modelsFlow.collectAsState()
     val downloads by ModelManager.downloadStates.collectAsState()
     val languages = remember { enabledSpeechChoiceLanguages(context) }
@@ -224,10 +357,9 @@ internal fun SpeechDictationModelSubPage(
             },
         )
     }
-    var tableRows by remember {
-        mutableStateOf(languages.associateWith { lang -> buildChoiceTableItems(context, manager, lang) })
-    }
     var choiceVersion by remember { mutableStateOf(0) }
+    var pickingPrimary by remember { mutableStateOf(false) }
+    var pickingSecondPass by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) { ModelManager.loadFromRemote(context) }
@@ -244,7 +376,6 @@ internal fun SpeechDictationModelSubPage(
             manual = languages.associateWith { lang ->
                 manager.manualDictation(lang)?.also { previousManual[lang] = it }
             }
-            tableRows = languages.associateWith { lang -> buildChoiceTableItems(context, manager, lang) }
         }
     }
 
@@ -252,237 +383,311 @@ internal fun SpeechDictationModelSubPage(
         ModelManager.getModel(id)?.let { ModelManager.downloadModelInBackground(context, it) }
     }
 
-    // 保留各语言锚点供设置搜索定位兼容
+    val allowedChoices = remember(currentLanguage) { manager.dictationChoices(currentLanguage) }
+    val picked = manual[currentLanguage]
+    val isAuto = picked == null
+    val autoLabel = resolveAutoPlanLabel(manager, currentLanguage, autoPlans[currentLanguage], ready)
+    val effectivePlanId = picked ?: resolveEffectiveAutoPlanId(manager, currentLanguage, autoPlans[currentLanguage], ready)
+    val (activePrimaryId, activeSecondId) = splitDictationPlanId(effectivePlanId, currentLanguage)
+    val primaryOptions = remember(currentLanguage, ready, activePrimaryId) {
+        primaryOptionsForLanguage(currentLanguage, ready, activePrimaryId)
+    }
+    val secondOptions = remember(currentLanguage, activePrimaryId, allowedChoices) {
+        secondPassOptionsFor(currentLanguage, activePrimaryId, allowedChoices)
+    }
+
+    fun applyManualStages(nextPrimary: String, nextSecond: String) {
+        val nextPlanId = composeDictationPlanId(currentLanguage, nextPrimary, nextSecond, allowedChoices)
+        val (resolvedPrimary, resolvedSecond) = splitDictationPlanId(nextPlanId, currentLanguage)
+        val neededCatalogIds = buildList {
+            catalogIdOfPolicyModel(resolvedPrimary)?.let(::add)
+            when (resolvedSecond) {
+                "sensevoice" -> add(SpeechModelCatalog.SENSEVOICE)
+                "xasr" -> {
+                    add(SpeechModelCatalog.SENSEVOICE)
+                    add(SpeechModelCatalog.XASR)
+                }
+            }
+        }.distinct()
+        neededCatalogIds.filter { it !in ready }.forEach(::triggerDownload)
+        previousManual[currentLanguage] = nextPlanId
+        manager.setManualDictation(currentLanguage, nextPlanId)
+        manual = manual + (currentLanguage to nextPlanId)
+        choiceVersion++
+        onChoiceChanged()
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .settingsSearchAnchor("中文语音")
             .testTag("speech-language:${currentLanguage.id}"),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         if (languages.size > 1) {
-            SpeechSegmentBar(
-                items = languages,
+            SettingsSegmented(
+                options = languages,
                 selected = currentLanguage,
                 label = { it.displayName },
-                tagPrefix = "speech-lang-tab",
+                tag = "speech-lang-tab",
+                key = { it.id },
                 onSelect = { selectedLangIndex = languages.indexOf(it).coerceAtLeast(0) },
-                modifier = Modifier.padding(bottom = 14.dp),
             )
         }
 
-        val rows = tableRows[currentLanguage].orEmpty()
-        val picked = manual[currentLanguage]
-        val isAuto = picked == null
-        val autoLabel = resolveAutoPlanLabel(manager, currentLanguage, autoPlans[currentLanguage], ready)
-
-        if (rows.isNotEmpty()) {
-            SpeechCardGroup {
-                SpeechSwitchRow(
-                    title = "自动选择",
-                    subtitle = when {
-                        !isAuto -> "已手动指定 · ${choiceDisplayLabel(picked, currentLanguage)}"
-                        autoLabel == "待下载语音包" -> "下载下方语音包后自动选用最优方案"
-                        else -> "当前使用 $autoLabel"
-                    },
-                    checked = isAuto,
-                    tag = "speech-choice:${currentLanguage.id}:auto",
-                    onCheckedChange = { useAuto ->
-                        if (useAuto) {
-                            manager.setManualDictation(currentLanguage, null)
-                        } else {
-                            val fallback = previousManual[currentLanguage]
-                                ?.takeIf { prev -> rows.any { it.id == prev } }
-                                ?: rows.firstOrNull { it.downloaded }?.id
-                                ?: rows.first().id
-                            previousManual[currentLanguage] = fallback
-                            manager.setManualDictation(currentLanguage, fallback)
-                        }
-                        choiceVersion++
-                        onChoiceChanged()
-                    },
-                )
+        if (allowedChoices.isNotEmpty()) {
+            val primaryReady = catalogIdOfPolicyModel(activePrimaryId)?.let { it in ready } ?: true
+            val secondReady = when (activeSecondId) {
+                SECOND_PASS_NONE -> true
+                "sensevoice" -> SpeechModelCatalog.SENSEVOICE in ready
+                "xasr" -> SpeechModelCatalog.SENSEVOICE in ready && SpeechModelCatalog.XASR in ready
+                else -> true
             }
+            val currentMetrics = formatPlanMetricsSummary(policy, currentLanguage, effectivePlanId)
 
-            SpeechFootnote(speechPlanSummary(currentLanguage, plans[currentLanguage], ready))
-
-            SpeechGroupCaption(title = "手动指定", trailing = "选择后，下次说话生效")
-
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val compact = maxWidth <= 340.dp
-                val cerWidth = if (compact) 46.dp else 52.dp
-                val rtfWidth = if (compact) 54.dp else 62.dp
-                val iconWidth = 22.dp
-                val colGap = if (compact) 4.dp else 8.dp
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = if (compact) 10.dp else 14.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(colGap),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "识别方案",
-                            fontSize = 12.sp,
-                            color = palette.dim,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = "错字率",
-                            fontSize = 12.sp,
-                            color = palette.dim,
-                            textAlign = TextAlign.End,
-                            modifier = Modifier.width(cerWidth),
-                        )
-                        Text(
-                            text = "耗时 / 秒",
-                            fontSize = 12.sp,
-                            color = palette.dim,
-                            textAlign = TextAlign.End,
-                            modifier = Modifier.width(rtfWidth),
-                        )
-                        Spacer(Modifier.width(iconWidth))
-                    }
-
-                    SpeechCardGroup(modifier = Modifier.settingsSearchAnchor("手动指定")) {
-                        rows.forEachIndexed { index, row ->
-                            if (index > 0) SpeechCardDivider()
-                            val selected = picked == row.id
-                            Row(
-                                modifier = Modifier
-                                    .testTag("speech-choice:${currentLanguage.id}:${row.id}")
-                                    .fillMaxWidth()
-                                    .heightIn(min = 58.dp)
-                                    .background(if (selected) palette.selectedBg else androidx.compose.ui.graphics.Color.Transparent)
-                                    .clickable {
-                                        if (!row.downloaded) {
-                                            row.requiredCatalogIds.filter { it !in ready }.forEach(::triggerDownload)
-                                        }
-                                        previousManual[currentLanguage] = row.id
-                                        manager.setManualDictation(currentLanguage, row.id)
-                                        choiceVersion++
-                                        onChoiceChanged()
-                                    }
-                                    .padding(
-                                        horizontal = if (compact) 10.dp else 14.dp,
-                                        vertical = 11.dp,
-                                    ),
-                                horizontalArrangement = Arrangement.spacedBy(colGap),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
-                                    Text(
-                                        text = row.label,
-                                        fontSize = if (compact) 13.sp else 14.sp,
-                                        lineHeight = 19.sp,
-                                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                                        color = if (selected) palette.accent else palette.ink,
-                                    )
-                                    if (!row.downloaded) {
-                                        Text(
-                                            text = "未下载 · 点击下载并选用",
-                                            fontSize = 12.sp,
-                                            color = palette.muted,
-                                            modifier = Modifier.padding(top = 2.dp),
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = row.cerText,
-                                    fontSize = if (compact) 12.5.sp else 13.5.sp,
-                                    color = if (selected) palette.accent else palette.dim,
-                                    textAlign = TextAlign.End,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                                    modifier = Modifier.width(cerWidth),
-                                )
-                                Text(
-                                    text = row.rtfText,
-                                    fontSize = if (compact) 12.5.sp else 13.5.sp,
-                                    color = if (selected) palette.accent else palette.dim,
-                                    textAlign = TextAlign.End,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                                    modifier = Modifier.width(rtfWidth),
-                                )
-                                Row(
-                                    modifier = Modifier.width(iconWidth),
-                                    horizontalArrangement = Arrangement.End,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    when {
-                                        selected -> Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = null,
-                                            tint = palette.accent,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        !row.downloaded -> Icon(
-                                            imageVector = Icons.Outlined.FileDownload,
-                                            contentDescription = "未下载",
-                                            tint = palette.dim,
-                                            modifier = Modifier.size(17.dp),
-                                        )
-                                    }
+            SettingsSection(title = "识别方式", searchKey = "手动指定") {
+                Box(Modifier.testTag("speech-choice:${currentLanguage.id}:auto")) {
+                    SettingsToggleItem(
+                        icon = Icons.TwoTone.AutoAwesome,
+                        title = "自动选择",
+                        subtitle = when {
+                            !isAuto -> "已手动指定 · ${choiceDisplayLabel(picked, currentLanguage)}"
+                            autoLabel == "待下载语音包" -> "下载下方语音包后自动选用合适模型"
+                            else -> "当前使用 $autoLabel"
+                        },
+                        checked = isAuto,
+                        onCheckedChange = { useAuto ->
+                            if (useAuto) {
+                                manager.setManualDictation(currentLanguage, null)
+                                manual = manual + (currentLanguage to null)
+                            } else {
+                                val fallback = previousManual[currentLanguage]
+                                    ?.takeIf { it in allowedChoices }
+                                    ?: effectivePlanId.takeIf { it in allowedChoices }
+                                    ?: allowedChoices.firstOrNull()
+                                if (fallback != null) {
+                                    previousManual[currentLanguage] = fallback
+                                    manager.setManualDictation(currentLanguage, fallback)
+                                    manual = manual + (currentLanguage to fallback)
                                 }
                             }
-                        }
-                    }
+                            choiceVersion++
+                            onChoiceChanged()
+                        },
+                    )
+                }
+                SettingsRowDivider()
+                Box(Modifier.testTag("speech-primary:${currentLanguage.id}")) {
+                    SettingsItem(
+                        icon = Icons.TwoTone.Mic,
+                        title = "一次识别",
+                        subtitle = when {
+                            isAuto -> "说话时使用的首轮识别模型（点此可手动指定）"
+                            !primaryReady -> "所选模型尚未下载，点击可重选或触发下载"
+                            else -> primaryOptions.firstOrNull { it.id == activePrimaryId }?.detail ?: "说话时使用的首轮识别模型"
+                        },
+                        status = primaryStageLabel(activePrimaryId),
+                        statusTone = if (!isAuto && !primaryReady) SettingsStatusTone.WARNING else SettingsStatusTone.NEUTRAL,
+                        showArrow = true,
+                        onClick = { pickingPrimary = true },
+                    )
+                }
+                SettingsRowDivider()
+                Box(Modifier.testTag("speech-second:${currentLanguage.id}")) {
+                    SettingsItem(
+                        icon = Icons.TwoTone.Spellcheck,
+                        title = "二次校正",
+                        subtitle = when {
+                            activePrimaryId == "sensevoice" || currentLanguage == InputLanguage.JAPANESE ->
+                                "当前一次识别已为整句定稿，无需二次校正"
+                            activeSecondId == SECOND_PASS_NONE ->
+                                "不使用二次校正，直接采用一次识别结果"
+                            !isAuto && !secondReady ->
+                                "所选校正模型尚未下载，点击可切换或触发下载"
+                            else ->
+                                secondOptions.firstOrNull { it.id == activeSecondId }?.detail ?: "停顿后复核校正一次识别结果"
+                        },
+                        status = secondStageLabel(activeSecondId),
+                        statusTone = if (!isAuto && !secondReady) SettingsStatusTone.WARNING else SettingsStatusTone.NEUTRAL,
+                        showArrow = true,
+                        onClick = { pickingSecondPass = true },
+                    )
                 }
             }
 
-            SpeechFootnote("公开录音与人工稿对照。耗时为处理 1 秒语音所需的秒数，— 表示未测。")
+            val summaryLine = buildString {
+                append(speechPlanSummary(currentLanguage, plans[currentLanguage], ready))
+                if (currentMetrics != null) {
+                    append(" 公开测试集参考：")
+                    append(currentMetrics)
+                    append("。")
+                }
+            }
+            SettingsNote(summaryLine)
         } else {
-            SpeechCardGroup {
-                SpeechMetricSplitRow(
-                    label = "${currentLanguage.displayName}识别方案",
-                    value = "SenseVoice",
-                    subtitle = speechPlanSummary(currentLanguage, plans[currentLanguage], ready),
+            SettingsSection(title = "识别方式") {
+                SettingsListRow(
+                    title = "${currentLanguage.displayName}语音识别",
+                    detail = speechPlanSummary(currentLanguage, plans[currentLanguage], ready),
+                    trailing = {
+                        Text(
+                            text = "SenseVoice",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = 12.dp),
+                        )
+                    },
                 )
             }
         }
 
         val missing = speechPacks(currentLanguage).filter { it !in ready }
         if (missing.isNotEmpty()) {
-            SpeechGroupCaption(title = "可下载的语音包")
-            SpeechCardGroup {
+            SettingsSection(title = "可下载的语音包") {
                 missing.forEachIndexed { index, id ->
-                    if (index > 0) SpeechCardDivider()
+                    if (index > 0) SettingsRowDivider()
                     ModelPackDownloadRow(id = id, downloads = downloads, onDownload = { triggerDownload(id) })
                 }
             }
         }
 
-        SpeechCollapsibleDetails(
-            summary = "自动选择的依据",
-            tag = "speech-auto-rationale",
-        ) {
-            Text(
-                text = "当前自动方案为 $autoLabel。",
-                fontSize = 13.sp,
-                lineHeight = 19.sp,
-                color = palette.dim,
-                modifier = Modifier.padding(horizontal = 6.dp),
+        SettingsSection(title = "配置向导") {
+            SettingsItem(
+                icon = Icons.TwoTone.Tune,
+                title = "按设备推荐配置",
+                subtitle = "根据设备性能与日常用法引导下载语音模型",
+                onClick = onNavigateToSetupGuide,
+                showArrow = true,
             )
-            Text(
-                text = "系统根据本机已下载的语音包与公开测试集的实测表现自动选择方案；手动指定后，该语言将固定使用所选方案。",
-                fontSize = 13.sp,
-                lineHeight = 19.sp,
-                color = palette.muted,
-                modifier = Modifier.padding(horizontal = 6.dp),
-            )
-            SpeechCardGroup(modifier = Modifier.padding(top = 4.dp)) {
-                SpeechNavRow(
-                    title = "按设备推荐配置",
-                    subtitle = "根据设备性能与日常用法引导下载语音模型",
-                    icon = Icons.TwoTone.Tune,
-                    onClick = onNavigateToSetupGuide,
-                )
-            }
         }
+    }
+
+    if (pickingPrimary) {
+        StageModelPickerDialog(
+            title = "一次识别",
+            options = primaryOptions,
+            selectedId = activePrimaryId,
+            ready = ready,
+            metricsForOption = { opt ->
+                val candidatePlan = composeDictationPlanId(currentLanguage, opt.id, activeSecondId, allowedChoices)
+                formatPlanMetricsSummary(policy, currentLanguage, candidatePlan)
+            },
+            tagPrefix = "speech-primary-option:${currentLanguage.id}",
+            onDismiss = { pickingPrimary = false },
+            onSelect = { chosenPrimary ->
+                pickingPrimary = false
+                applyManualStages(chosenPrimary, activeSecondId)
+            },
+        )
+    }
+
+    if (pickingSecondPass) {
+        StageModelPickerDialog(
+            title = "二次校正",
+            options = secondOptions,
+            selectedId = activeSecondId,
+            ready = ready,
+            metricsForOption = { opt ->
+                val candidatePlan = composeDictationPlanId(currentLanguage, activePrimaryId, opt.id, allowedChoices)
+                formatPlanMetricsSummary(policy, currentLanguage, candidatePlan)
+            },
+            tagPrefix = "speech-second-option:${currentLanguage.id}",
+            footnote = if (secondOptions.size == 1) {
+                "当前一次识别模型在停顿后直接输出整句定稿，无需叠加二次校正。"
+            } else {
+                "选「不使用」时只运行一次识别模型，省去停顿后的二次计算。"
+            },
+            onDismiss = { pickingSecondPass = false },
+            onSelect = { chosenSecond ->
+                pickingSecondPass = false
+                applyManualStages(activePrimaryId, chosenSecond)
+            },
+        )
     }
 }
 
+@Composable
+private fun StageModelPickerDialog(
+    title: String,
+    options: List<SingleStageModelOption>,
+    selectedId: String,
+    ready: Set<String>,
+    metricsForOption: (SingleStageModelOption) -> String?,
+    tagPrefix: String,
+    footnote: String? = null,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                options.forEach { option ->
+                    val selected = option.id == selectedId
+                    val downloaded = option.catalogIds.all { it in ready }
+                    val metrics = metricsForOption(option)
+                    val choose = { onSelect(option.id) }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .clickable(onClick = choose)
+                            .padding(vertical = 6.dp)
+                            .testTag("$tagPrefix:${option.id}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = selected, onClick = choose)
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = option.label,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                                )
+                                if (!downloaded) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = "未下载",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                            Text(
+                                text = option.detail,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (metrics != null) {
+                                Text(
+                                    text = metrics,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+                if (!footnote.isNullOrEmpty()) {
+                    Text(
+                        text = footnote,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("关闭") }
+        },
+    )
+}
+
 /**
- * 「录音转写」与「实时字幕」复听策略详情子页。
+ * 「录音转写」与「实时字幕」复听策略详情子页（原生分段控件与列表卡片）。
  */
 @Composable
 internal fun SpeechReplaySubPage(
@@ -490,7 +695,6 @@ internal fun SpeechReplaySubPage(
     onModeChanged: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    val palette = rememberSpeechUiPalette()
     val manager = remember { AsrModelManager(context) }
     val models by ModelManager.modelsFlow.collectAsState()
     val downloads by ModelManager.downloadStates.collectAsState()
@@ -539,77 +743,73 @@ internal fun SpeechReplaySubPage(
         captionsRefined = withContext(Dispatchers.IO) { manager.captionRefinerDir("zh") != null }
     }
 
+    val replayModes = remember { listOf<String?>(null, AsrModelManager.QWEN_OFF, AsrModelManager.QWEN_ON) }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (isRec) Modifier.settingsSearchAnchor("千问再听一遍") else Modifier),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        SpeechSubPageHint(
-            if (isRec) "复听会多识别一次，转写耗时相应增加。" else "复听可能增加实时字幕的定稿延迟。"
-        )
-
-        SpeechCardGroup {
-            SpeechOptionSelectRow(
-                label = "自动复听",
-                subtitle = "仅在测试表现更优、设备算力足够且模型已下载时使用",
-                selected = currentMode == null,
-                tag = "speech-qwen:${scenario.id}:auto",
-                onClick = {
-                    manager.setManualQwen(scenario, null)
-                    currentMode = null
-                    onModeChanged()
+        SettingsSection(title = "复听方式") {
+            SettingsChoiceRow(
+                title = "整段复听",
+                searchKey = if (isRec) "千问再听一遍" else "实时字幕",
+                detail = when (currentMode) {
+                    AsrModelManager.QWEN_OFF -> "只做首轮识别，不调用精修模型复听"
+                    AsrModelManager.QWEN_ON -> if (refineReady) "每次均使用精修模型额外识别一遍" else "每次均额外识别一遍（需先下载精修模型）"
+                    else -> "仅在测试表现更优、设备算力足够且模型已下载时自动启用"
                 },
-            )
-            SpeechCardDivider()
-            SpeechOptionSelectRow(
-                label = "不复听",
-                subtitle = "只做首轮识别，不调用精修模型复听",
-                selected = currentMode == AsrModelManager.QWEN_OFF,
-                tag = "speech-qwen:${scenario.id}:off",
-                onClick = {
-                    manager.setManualQwen(scenario, AsrModelManager.QWEN_OFF)
-                    currentMode = AsrModelManager.QWEN_OFF
-                    onModeChanged()
-                },
-            )
-            SpeechCardDivider()
-            SpeechOptionSelectRow(
-                label = "始终复听",
-                subtitle = if (refineReady) "每次均使用精修模型额外识别一遍" else "每次均额外识别一遍（需先下载精修模型）",
-                selected = currentMode == AsrModelManager.QWEN_ON,
-                tag = "speech-qwen:${scenario.id}:on",
-                onClick = {
-                    manager.setManualQwen(scenario, AsrModelManager.QWEN_ON)
-                    currentMode = AsrModelManager.QWEN_ON
-                    onModeChanged()
-                },
-            )
+            ) {
+                SettingsSegmented(
+                    options = replayModes,
+                    selected = currentMode,
+                    label = ::formatReplayModeLabel,
+                    tag = "speech-qwen:${scenario.id}",
+                    key = {
+                        when (it) {
+                            AsrModelManager.QWEN_OFF -> "off"
+                            AsrModelManager.QWEN_ON -> "on"
+                            else -> "auto"
+                        }
+                    },
+                    onSelect = { next ->
+                        manager.setManualQwen(scenario, next)
+                        currentMode = next
+                        onModeChanged()
+                    },
+                )
+            }
         }
 
-        SpeechGroupCaption(title = "整段精修")
-        SpeechCardGroup(
-            modifier = Modifier
-                .testTag("speech-refine-row")
-                .then(if (isRec) Modifier.settingsSearchAnchor("精修语音包") else Modifier),
-        ) {
-            SpeechMetricSplitRow(
-                label = when {
-                    !refineReady -> "精修模型未下载"
-                    isRec -> "精修模型已下载"
-                    captionsRefined -> "实时字幕已启用精修"
-                    else -> "实时字幕默认不使用精修"
-                },
-                value = if (refineReady) "已就绪" else "838 MB",
-                subtitle = when {
-                    !refineReady && isRec -> "下载后可在转写结束后整段复听并修正错字，不影响日常语音输入。"
-                    !refineReady -> "精修模型体积较大，下载后方可在「始终复听」中使用。"
-                    isRec -> "转写结束后，自动检查并修正整段录音中的同音错字。"
-                    captionsRefined -> "后台复听完成后自动修正已显示的字幕。"
-                    else -> "精修计算耗时高于实时语速，自动模式下字幕不启用整段精修。"
-                },
-            )
+        SettingsSection(title = "整段精修", searchKey = if (isRec) "精修语音包" else "实时字幕") {
+            Box(Modifier.testTag("speech-refine-row")) {
+                SettingsListRow(
+                    title = when {
+                        !refineReady -> "精修模型未下载"
+                        isRec -> "精修模型已下载"
+                        captionsRefined -> "实时字幕已启用精修"
+                        else -> "实时字幕默认不使用精修"
+                    },
+                    detail = when {
+                        !refineReady && isRec -> "下载后可在转写结束后整段复听并修正错字，不影响日常语音输入"
+                        !refineReady -> "精修模型体积较大，下载后方可在「始终复听」中使用"
+                        isRec -> "转写结束后自动检查并修正整段录音中的同音错字"
+                        captionsRefined -> "后台复听完成后自动修正已显示的字幕"
+                        else -> "精修计算耗时高于实时语速，自动模式下字幕不启用整段精修"
+                    },
+                    trailing = {
+                        Text(
+                            text = if (refineReady) "已就绪" else "838 MB",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = 12.dp),
+                        )
+                    },
+                )
+            }
             if (!refineReady) {
-                SpeechCardDivider()
+                SettingsRowDivider()
                 ModelPackDownloadRow(
                     id = SpeechModelCatalog.QWEN3_ASR_06B,
                     downloads = downloads,
@@ -626,30 +826,53 @@ internal fun SpeechReplaySubPage(
             tag = "speech-replay-comparison:${scenario.id}",
         ) {
             val (rows, speedText) = comparison
-            SpeechCardGroup {
-                rows.forEachIndexed { idx, metric ->
-                    if (idx > 0) SpeechCardDivider()
-                    SpeechMetricSplitRow(
-                        label = metric.languageLabel,
-                        value = "${metric.offCer} → ${metric.onCer}",
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shadowElevation = 0.dp,
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .visualMaterial(VisualStyles.current, 12.dp, level = MaterialLevel.RAISED),
+                ) {
+                    rows.forEachIndexed { idx, metric ->
+                        if (idx > 0) SettingsRowDivider()
+                        SettingsListRow(
+                            title = metric.languageLabel,
+                            detail = "",
+                            trailing = {
+                                Text(
+                                    text = "${metric.offCer} → ${metric.onCer}",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(end = 12.dp),
+                                )
+                            },
+                        )
+                    }
+                    SettingsRowDivider()
+                    SettingsListRow(
+                        title = "每秒语音耗时",
+                        detail = "",
+                        trailing = {
+                            Text(
+                                text = speedText,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(end = 12.dp),
+                            )
+                        },
                     )
                 }
-                SpeechCardDivider()
-                SpeechMetricSplitRow(
-                    label = "每秒语音耗时",
-                    value = speedText,
-                )
             }
-            Text(
-                text = "左侧为不复听，右侧为复听。" + if (isRec) {
-                    "中英文对照公开录音人工稿。* 日语对照一段会议的 Whisper large-v3 机器稿，可能低估 turbo 的错字率，不能与人工稿结果直接比较。"
+            SettingsNote(
+                "左侧为不复听，右侧为复听。" + if (isRec) {
+                    "中英文对照公开录音人工稿。* 日语对照一段会议的 Whisper large-v3 机器稿，可能低估错字率。"
                 } else {
-                    "三种语言均对照公开录音的人工稿。"
+                    "三种语言均对照公开录音人工稿。"
                 },
-                fontSize = 12.5.sp,
-                lineHeight = 19.sp,
-                color = palette.muted,
-                modifier = Modifier.padding(horizontal = 6.dp),
             )
         }
 
@@ -660,12 +883,12 @@ internal fun SpeechReplaySubPage(
 }
 
 /**
- * 「标点与空格」详情子页：顶部一句话实时预览 + 自动排版与保留标点分项开关。
+ * 「标点与空格」详情子页：原生预览卡片 + 标准 SettingsToggleItem 分组。
  */
 @Composable
 internal fun SpeechPunctuationSubPage(onPunctuationChanged: () -> Unit = {}) {
     val context = LocalContext.current
-    val palette = rememberSpeechUiPalette()
+    val primary = MaterialTheme.colorScheme.primary
     var autoPunctuation by remember { mutableStateOf(SettingsPreferences.isSttAutoPunctuation(context)) }
     var pauseSpace by remember { mutableStateOf(SettingsPreferences.isSttPauseSpace(context)) }
     var comma by remember { mutableStateOf(SettingsPreferences.isSttPunctuationComma(context)) }
@@ -674,122 +897,138 @@ internal fun SpeechPunctuationSubPage(onPunctuationChanged: () -> Unit = {}) {
     var trailing by remember { mutableStateOf(SettingsPreferences.isSttPunctuationTrailing(context)) }
     val arabicNumbers = remember { SettingsPreferences.isSttArabicNumbers(context) }
 
-    val previewSentence = remember(autoPunctuation, pauseSpace, comma, period, question, trailing, arabicNumbers, palette.accent) {
+    val previewSentence = remember(autoPunctuation, pauseSpace, comma, period, question, trailing, arabicNumbers, primary) {
         val gap = if (pauseSpace) " " else ""
         buildAnnotatedString {
             append("明天开会")
             if (autoPunctuation && comma) {
-                withStyle(SpanStyle(color = palette.accent, fontWeight = FontWeight.SemiBold)) { append("，") }
+                withStyle(SpanStyle(color = primary, fontWeight = FontWeight.SemiBold)) { append("，") }
             } else {
                 append(gap)
             }
             append("带")
             if (arabicNumbers) {
-                withStyle(SpanStyle(color = palette.accent, fontWeight = FontWeight.SemiBold)) { append("2") }
+                withStyle(SpanStyle(color = primary, fontWeight = FontWeight.SemiBold)) { append("2") }
             } else {
                 append("两")
             }
             append("份资料")
             if (autoPunctuation && period) {
-                withStyle(SpanStyle(color = palette.accent, fontWeight = FontWeight.SemiBold)) { append("。") }
+                withStyle(SpanStyle(color = primary, fontWeight = FontWeight.SemiBold)) { append("。") }
             } else {
                 append(gap)
             }
             append("你能来吗")
             if (autoPunctuation && question && trailing) {
-                withStyle(SpanStyle(color = palette.accent, fontWeight = FontWeight.SemiBold)) { append("？") }
+                withStyle(SpanStyle(color = primary, fontWeight = FontWeight.SemiBold)) { append("？") }
             }
         }
     }
 
-    Column(modifier = Modifier.fillMaxWidth().settingsSearchAnchor("语音标点")) {
-        SpeechPreviewCard(
+    Column(
+        modifier = Modifier.fillMaxWidth().settingsSearchAnchor("语音标点"),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        SpeechNativePreviewCard(
             headerIcon = Icons.Outlined.Visibility,
             headerLabel = "效果预览",
         ) {
             androidx.compose.material3.Text(
                 text = previewSentence,
-                fontSize = 19.sp,
-                lineHeight = 29.sp,
+                fontSize = 18.sp,
+                lineHeight = 27.sp,
                 fontWeight = FontWeight.Medium,
-                color = palette.sampleQuote,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.testTag("speech-punctuation-preview"),
             )
         }
 
-        SpeechGroupCaption(title = "自动排版")
-        SpeechCardGroup {
-            SpeechSwitchRow(
-                title = "自动加标点",
-                subtitle = "按语义自动补全标点符号",
-                checked = autoPunctuation,
-                tag = "speech-auto-punctuation",
-                onCheckedChange = {
-                    autoPunctuation = it
-                    SettingsPreferences.setSttAutoPunctuation(context, it)
-                    onPunctuationChanged()
-                },
-            )
-            SpeechCardDivider()
-            SpeechSwitchRow(
-                title = "停顿处加空格",
-                subtitle = "只在没有标点的停顿处加空格",
-                checked = pauseSpace,
-                tag = "speech-pause-space",
-                onCheckedChange = {
-                    pauseSpace = it
-                    SettingsPreferences.setSttPauseSpace(context, it)
-                    onPunctuationChanged()
-                },
-            )
-        }
-
-        if (autoPunctuation) {
-            SpeechGroupCaption(title = "保留哪些标点")
-            SpeechCardGroup {
-                SpeechSwitchRow(
-                    title = "逗号、顿号、分号",
-                    checked = comma,
-                    tag = "speech-auto-punctuation:逗号、顿号、分号",
+        SettingsSection(title = "自动排版") {
+            Box(Modifier.testTag("speech-auto-punctuation")) {
+                SettingsToggleItem(
+                    icon = Icons.TwoTone.EditNote,
+                    title = "自动加标点",
+                    subtitle = "按语义自动补全标点符号",
+                    checked = autoPunctuation,
                     onCheckedChange = {
-                        comma = it
-                        SettingsPreferences.setSttPunctuationComma(context, it)
-                    },
-                )
-                SpeechCardDivider()
-                SpeechSwitchRow(
-                    title = "句号",
-                    checked = period,
-                    tag = "speech-auto-punctuation:句号",
-                    onCheckedChange = {
-                        period = it
-                        SettingsPreferences.setSttPunctuationPeriod(context, it)
-                    },
-                )
-                SpeechCardDivider()
-                SpeechSwitchRow(
-                    title = "问号、感叹号",
-                    checked = question,
-                    tag = "speech-auto-punctuation:问号、感叹号",
-                    onCheckedChange = {
-                        question = it
-                        SettingsPreferences.setSttPunctuationQuestion(context, it)
-                    },
-                )
-                SpeechCardDivider()
-                SpeechSwitchRow(
-                    title = "末尾的标点",
-                    subtitle = "仅影响整段话的最后一个标点",
-                    checked = trailing,
-                    tag = "speech-auto-punctuation:末尾的标点",
-                    onCheckedChange = {
-                        trailing = it
-                        SettingsPreferences.setSttPunctuationTrailing(context, it)
+                        autoPunctuation = it
+                        SettingsPreferences.setSttAutoPunctuation(context, it)
+                        onPunctuationChanged()
                     },
                 )
             }
+            SettingsRowDivider()
+            Box(Modifier.testTag("speech-pause-space")) {
+                SettingsToggleItem(
+                    icon = Icons.TwoTone.SpaceBar,
+                    title = "停顿处加空格",
+                    subtitle = "只在没有标点的停顿处加空格",
+                    checked = pauseSpace,
+                    onCheckedChange = {
+                        pauseSpace = it
+                        SettingsPreferences.setSttPauseSpace(context, it)
+                        onPunctuationChanged()
+                    },
+                )
+            }
+        }
+
+        if (autoPunctuation) {
+            SettingsSection(title = "保留哪些标点") {
+                Box(Modifier.testTag("speech-auto-punctuation:逗号、顿号、分号")) {
+                    SettingsToggleItem(
+                        icon = Icons.AutoMirrored.TwoTone.ShortText,
+                        title = "逗号、顿号、分号",
+                        subtitle = "",
+                        checked = comma,
+                        onCheckedChange = {
+                            comma = it
+                            SettingsPreferences.setSttPunctuationComma(context, it)
+                        },
+                    )
+                }
+                SettingsRowDivider()
+                Box(Modifier.testTag("speech-auto-punctuation:句号")) {
+                    SettingsToggleItem(
+                        icon = Icons.AutoMirrored.TwoTone.ShortText,
+                        title = "句号",
+                        subtitle = "",
+                        checked = period,
+                        onCheckedChange = {
+                            period = it
+                            SettingsPreferences.setSttPunctuationPeriod(context, it)
+                        },
+                    )
+                }
+                SettingsRowDivider()
+                Box(Modifier.testTag("speech-auto-punctuation:问号、感叹号")) {
+                    SettingsToggleItem(
+                        icon = Icons.AutoMirrored.TwoTone.HelpOutline,
+                        title = "问号、感叹号",
+                        subtitle = "",
+                        checked = question,
+                        onCheckedChange = {
+                            question = it
+                            SettingsPreferences.setSttPunctuationQuestion(context, it)
+                        },
+                    )
+                }
+                SettingsRowDivider()
+                Box(Modifier.testTag("speech-auto-punctuation:末尾的标点")) {
+                    SettingsToggleItem(
+                        icon = Icons.TwoTone.EditNote,
+                        title = "末尾的标点",
+                        subtitle = "仅影响整段话的最后一个标点",
+                        checked = trailing,
+                        onCheckedChange = {
+                            trailing = it
+                            SettingsPreferences.setSttPunctuationTrailing(context, it)
+                        },
+                    )
+                }
+            }
         } else {
-            SpeechFootnote("已暂停自动添加标点。重新开启后会沿用之前的保留项设置。")
+            SettingsNote("已暂停自动添加标点。重新开启后会沿用之前的保留项设置。")
         }
     }
 }
@@ -852,71 +1091,61 @@ internal fun speechPackName(id: String): String = when (id) {
 }
 
 @Composable
-private fun ModelPackDownloadRow(
+internal fun ModelPackDownloadRow(
     id: String,
     downloads: Map<String, ModelDownloadState>,
     onDownload: () -> Unit,
 ) {
-    val palette = rememberSpeechUiPalette()
     val name = speechPackName(id)
     val facts = speechModelFacts(id)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        when (val state = downloads[id]) {
-            is ModelDownloadState.Downloading -> {
+    when (val state = downloads[id]) {
+        is ModelDownloadState.Downloading -> {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(text = name, fontSize = 14.5.sp, color = palette.ink)
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                    )
                     Text(
                         text = "${(state.progress * 100).toInt()}%",
-                        fontSize = 13.sp,
-                        color = palette.accent,
                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.primary,
                     )
                 }
                 LinearProgressIndicator(
                     progress = { state.progress.coerceIn(0f, 1f) },
-                    color = palette.accent,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            else -> {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text(text = name, fontSize = 14.5.sp, color = palette.ink)
-                        if (facts.isNotEmpty()) {
-                            Text(text = facts, fontSize = 12.5.sp, color = palette.dim)
-                        }
-                        if (state is ModelDownloadState.Error) {
-                            Text(
-                                text = state.message,
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
+        }
+        else -> {
+            SettingsListRow(
+                title = name,
+                detail = if (state is ModelDownloadState.Error) state.message else facts,
+                detailColor = if (state is ModelDownloadState.Error) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    androidx.compose.ui.graphics.Color.Unspecified
+                },
+                trailing = {
                     TextButton(
                         onClick = onDownload,
                         modifier = Modifier.testTag("speech-download:$id"),
                     ) {
-                        Text(
-                            text = if (state is ModelDownloadState.Error) "重试" else "下载",
-                            color = palette.accent,
-                            fontWeight = FontWeight.SemiBold,
-                        )
+                        Text(if (state is ModelDownloadState.Error) "重试" else "下载")
                     }
-                }
-            }
+                },
+            )
         }
     }
 }

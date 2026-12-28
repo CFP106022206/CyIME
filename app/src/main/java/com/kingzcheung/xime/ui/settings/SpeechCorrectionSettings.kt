@@ -1,8 +1,8 @@
 package com.kingzcheung.xime.ui.settings
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -23,7 +21,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.twotone.Spellcheck
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,8 +37,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -46,7 +44,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kingzcheung.xime.service.VoiceCorrections
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.i18n.Text
@@ -93,14 +90,15 @@ internal fun serializeVoiceCorrectionEntries(entries: List<VoiceCorrectionEntry>
 }
 
 /**
- * 自定义纠错详情子页：将原先混在多行文本框里的空格分隔规则改为结构化条目表格，
- * 每条「识别错词 → 正确写法」独立成行，支持分栏添加、单条编辑、单条删除与批量粘贴导入。
+ * 自定义纠错详情子页：原生 Material3 设置分组样式，
+ * 每条「识别错词 → 正确写法」独立成行，支持点击/长按编辑、单条删除与批量导入。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SpeechCorrectionSubPage(onStateChanged: () -> Unit = {}) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
-    val palette = rememberSpeechUiPalette()
+    val scheme = MaterialTheme.colorScheme
     var enabled by remember { mutableStateOf(SettingsPreferences.isSttCorrections(context)) }
     var rawRules by remember { mutableStateOf(SettingsPreferences.getSttCorrectionsText(context)) }
     val entries = remember(rawRules) { parseVoiceCorrectionEntries(rawRules) }
@@ -170,25 +168,29 @@ internal fun SpeechCorrectionSubPage(onStateChanged: () -> Unit = {}) {
         persist(updated)
     }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        SpeechCardGroup {
-            SpeechSwitchRow(
-                title = "启用自定义纠错",
-                subtitle = "识别结果上屏前，按下方条目自动替换常认错的词",
-                checked = enabled,
-                tag = "speech-corrections",
-                onCheckedChange = {
-                    enabled = it
-                    SettingsPreferences.setSttCorrections(context, it)
-                    onStateChanged()
-                },
-            )
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        SettingsSection(title = "纠错开关") {
+            Box(Modifier.testTag("speech-corrections")) {
+                SettingsToggleItem(
+                    icon = Icons.TwoTone.Spellcheck,
+                    title = "启用自定义纠错",
+                    subtitle = "识别结果上屏前，按下方条目自动替换常认错的词",
+                    checked = enabled,
+                    onCheckedChange = {
+                        enabled = it
+                        SettingsPreferences.setSttCorrections(context, it)
+                        onStateChanged()
+                    },
+                )
+            }
         }
 
-        SpeechGroupCaption(title = "添加纠错条目")
-        SpeechCardGroup {
+        SettingsSection(title = "添加纠错条目") {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(
@@ -196,27 +198,24 @@ internal fun SpeechCorrectionSubPage(onStateChanged: () -> Unit = {}) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    CompactCorrectionInput(
+                    OutlinedTextField(
                         value = draftWrong,
-                        onValueChange = { draftWrong = it },
-                        placeholder = "错词：熊本大雪",
-                        imeAction = ImeAction.Next,
-                        tag = "speech-correction-input-wrong",
-                        modifier = Modifier.weight(1f),
+                        onValueChange = { draftWrong = it.replace("\n", "").replace("\r", "") },
+                        label = { Text("识别错词") },
+                        placeholder = { Text("熊本大雪") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        modifier = Modifier.weight(1f).testTag("speech-correction-input-wrong"),
                     )
-                    Text(
-                        text = "→",
-                        fontSize = 15.sp,
-                        color = palette.muted,
-                    )
-                    CompactCorrectionInput(
+                    OutlinedTextField(
                         value = draftRight,
-                        onValueChange = { draftRight = it },
-                        placeholder = "正词：熊本大学",
-                        imeAction = ImeAction.Done,
-                        onDone = ::submitDraft,
-                        tag = "speech-correction-input-right",
-                        modifier = Modifier.weight(1f),
+                        onValueChange = { draftRight = it.replace("\n", "").replace("\r", "") },
+                        label = { Text("正确写法") },
+                        placeholder = { Text("熊本大学") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { submitDraft() }),
+                        modifier = Modifier.weight(1f).testTag("speech-correction-input-right"),
                     )
                 }
                 val canAdd = isValidVoiceCorrectionKey(draftWrong) &&
@@ -231,208 +230,167 @@ internal fun SpeechCorrectionSubPage(onStateChanged: () -> Unit = {}) {
                         onClick = { batchDialogOpen = true },
                         modifier = Modifier.testTag("speech-correction-batch"),
                     ) {
-                        Text("批量导入", fontSize = 13.sp, color = palette.dim)
+                        Text("批量导入")
                     }
-                    Box(
-                        modifier = Modifier
-                            .testTag("speech-correction-add")
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (canAdd) palette.accent else palette.switchOffBg.copy(alpha = 0.35f))
-                            .clickable(enabled = canAdd, onClick = ::submitDraft)
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
+                    Button(
+                        onClick = ::submitDraft,
+                        enabled = canAdd,
+                        modifier = Modifier.testTag("speech-correction-add"),
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = null,
-                                tint = if (canAdd) palette.onAccent else palette.muted,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                text = "添加条目",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (canAdd) palette.onAccent else palette.muted,
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("添加条目")
                     }
                 }
             }
         }
 
-        SpeechGroupCaption(
-            title = "纠错词表",
-            trailing = if (entries.isEmpty()) "0 条" else "共 ${entries.size} 条",
-        )
-        SpeechCardGroup(modifier = Modifier.testTag("speech-corrections-table")) {
-            if (entries.isEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = "暂无纠错条目",
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = palette.dim,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "在上方分别填入识别错词与正确写法，添加后逐条显示在此表格中",
-                        fontSize = 12.5.sp,
-                        color = palette.muted,
-                    )
-                }
-            } else {
-                // 表头行
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(palette.fieldBg.copy(alpha = 0.45f))
-                        .padding(start = 16.dp, end = 12.dp, top = 9.dp, bottom = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "识别错词",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = palette.dim,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(22.dp))
-                    Text(
-                        text = "正确写法",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = palette.dim,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(68.dp))
-                }
-                entries.forEachIndexed { index, item ->
-                    SpeechCardDivider()
-                    if (editingKey == item.wrong) {
-                        val validEdit = isValidVoiceCorrectionKey(editWrong) &&
-                            editRight.trim().isNotEmpty() &&
-                            editWrong.trim() != editRight.trim()
-                        Row(
-                            modifier = Modifier
-                                .testTag("speech-correction-row:$index")
-                                .fillMaxWidth()
-                                .background(palette.selectedBg)
-                                .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            CompactCorrectionInput(
-                                value = editWrong,
-                                onValueChange = { editWrong = it },
-                                placeholder = "识别错词",
-                                imeAction = ImeAction.Next,
-                                tag = "speech-correction-edit-wrong",
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(text = "→", fontSize = 13.5.sp, color = palette.muted)
-                            CompactCorrectionInput(
-                                value = editRight,
-                                onValueChange = { editRight = it },
-                                placeholder = "正确写法",
-                                imeAction = ImeAction.Done,
-                                onDone = ::saveInlineEdit,
-                                tag = "speech-correction-edit-right",
-                                modifier = Modifier.weight(1f),
-                            )
-                            IconButton(
-                                enabled = validEdit,
-                                onClick = ::saveInlineEdit,
-                                modifier = Modifier.size(34.dp).testTag("speech-correction-inline-save"),
+        val countLabel = if (entries.isEmpty()) "0 条" else "共 ${entries.size} 条"
+        SettingsSection(title = "纠错词表", scope = countLabel) {
+            Column(modifier = Modifier.fillMaxWidth().testTag("speech-corrections-table")) {
+                if (entries.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = "暂无纠错条目",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = scheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "在上方分别填入识别错词与正确写法，添加后逐条显示在此列表中",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    entries.forEachIndexed { index, item ->
+                        if (index > 0) SettingsRowDivider()
+                        if (editingKey == item.wrong) {
+                            val validEdit = isValidVoiceCorrectionKey(editWrong) &&
+                                editRight.trim().isNotEmpty() &&
+                                editWrong.trim() != editRight.trim()
+                            Row(
+                                modifier = Modifier
+                                    .testTag("speech-correction-row:$index")
+                                    .fillMaxWidth()
+                                    .background(scheme.primary.copy(alpha = 0.08f))
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = "保存",
-                                    tint = if (validEdit) palette.accent else palette.muted,
-                                    modifier = Modifier.size(18.dp),
+                                OutlinedTextField(
+                                    value = editWrong,
+                                    onValueChange = { editWrong = it.replace("\n", "").replace("\r", "") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                                    modifier = Modifier.weight(1f).testTag("speech-correction-edit-wrong"),
                                 )
+                                Text(text = "→", color = scheme.onSurfaceVariant)
+                                OutlinedTextField(
+                                    value = editRight,
+                                    onValueChange = { editRight = it.replace("\n", "").replace("\r", "") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                    keyboardActions = KeyboardActions(onDone = { saveInlineEdit() }),
+                                    modifier = Modifier.weight(1f).testTag("speech-correction-edit-right"),
+                                )
+                                IconButton(
+                                    enabled = validEdit,
+                                    onClick = ::saveInlineEdit,
+                                    modifier = Modifier.size(36.dp).testTag("speech-correction-inline-save"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = "保存",
+                                        tint = if (validEdit) scheme.primary else scheme.onSurfaceVariant,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        editingKey = null
+                                        focusManager.clearFocus()
+                                    },
+                                    modifier = Modifier.size(36.dp).testTag("speech-correction-inline-cancel"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "取消",
+                                        tint = scheme.onSurfaceVariant,
+                                    )
+                                }
                             }
-                            IconButton(
-                                onClick = {
-                                    editingKey = null
-                                    focusManager.clearFocus()
-                                },
-                                modifier = Modifier.size(34.dp).testTag("speech-correction-inline-cancel"),
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .testTag("speech-correction-row:$index")
+                                    .fillMaxWidth()
+                                    .heightIn(min = 56.dp)
+                                    .combinedClickable(
+                                        onClick = { startInlineEdit(item.wrong) },
+                                        onLongClick = { startInlineEdit(item.wrong) },
+                                    )
+                                    .padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "取消",
-                                    tint = palette.muted,
-                                    modifier = Modifier.size(17.dp),
+                                RawText(
+                                    text = item.wrong,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = scheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
                                 )
-                            }
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier
-                                .testTag("speech-correction-row:$index")
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .clickable { startInlineEdit(item.wrong) }
-                                .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RawText(
-                                text = item.wrong,
-                                fontSize = 14.5.sp,
-                                color = palette.ink,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text = "→",
-                                fontSize = 13.5.sp,
-                                color = palette.muted,
-                                modifier = Modifier.width(22.dp),
-                            )
-                            RawText(
-                                text = item.right,
-                                fontSize = 14.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = palette.accent,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            IconButton(
-                                onClick = { startInlineEdit(item.wrong) },
-                                modifier = Modifier.size(34.dp).testTag("speech-correction-edit:$index"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Edit,
-                                    contentDescription = "编辑",
-                                    tint = palette.dim,
-                                    modifier = Modifier.size(17.dp),
+                                Text(
+                                    text = "→",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = scheme.onSurfaceVariant,
+                                    modifier = Modifier.width(24.dp),
                                 )
-                            }
-                            IconButton(
-                                onClick = {
-                                    if (editingKey == item.wrong) editingKey = null
-                                    val next = entries.filterNot { it.wrong == item.wrong }
-                                    persist(next)
-                                },
-                                modifier = Modifier.size(34.dp).testTag("speech-correction-delete:$index"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "删除",
-                                    tint = palette.muted,
-                                    modifier = Modifier.size(17.dp),
+                                RawText(
+                                    text = item.right,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    color = scheme.primary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
                                 )
+                                IconButton(
+                                    onClick = { startInlineEdit(item.wrong) },
+                                    modifier = Modifier.size(36.dp).testTag("speech-correction-edit:$index"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Edit,
+                                        contentDescription = "编辑",
+                                        tint = scheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        if (editingKey == item.wrong) editingKey = null
+                                        val next = entries.filterNot { it.wrong == item.wrong }
+                                        persist(next)
+                                    },
+                                    modifier = Modifier.size(36.dp).testTag("speech-correction-delete:$index"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "删除",
+                                        tint = scheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -440,7 +398,7 @@ internal fun SpeechCorrectionSubPage(onStateChanged: () -> Unit = {}) {
             }
         }
 
-        SpeechFootnote("英文错词按整词匹配且不区分大小写；中文按字面替换，不会对已替换的文字连环套用。")
+        SettingsNote("英文错词按整词匹配且不区分大小写；中文按字面替换，不会对已替换的文字连环套用。")
     }
 
     if (batchDialogOpen) {
@@ -451,9 +409,9 @@ internal fun SpeechCorrectionSubPage(onStateChanged: () -> Unit = {}) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "每行一条，用空格或 -> 分隔错词与正确写法，导入后会合并到现有表格中。",
+                        text = "每行一条，用空格或 -> 分隔错词与正确写法，导入后会合并到现有列表中。",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = scheme.onSurfaceVariant,
                     )
                     OutlinedTextField(
                         value = batchText,
@@ -485,50 +443,6 @@ internal fun SpeechCorrectionSubPage(onStateChanged: () -> Unit = {}) {
                     Text("导入")
                 }
             },
-        )
-    }
-}
-
-@Composable
-private fun CompactCorrectionInput(
-    value: String,
-    onValueChange: (String) -> Unit,
-    placeholder: String,
-    imeAction: ImeAction,
-    tag: String,
-    modifier: Modifier = Modifier,
-    onDone: (() -> Unit)? = null,
-) {
-    val palette = rememberSpeechUiPalette()
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(palette.fieldBg)
-            .border(1.dp, palette.fieldBorder, RoundedCornerShape(12.dp))
-            .padding(horizontal = 11.dp, vertical = 10.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        if (value.isEmpty()) {
-            Text(
-                text = placeholder,
-                fontSize = 13.sp,
-                color = palette.muted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        BasicTextField(
-            value = value,
-            onValueChange = { onValueChange(it.replace("\n", "").replace("\r", "")) },
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                fontSize = 14.sp,
-                color = palette.ink,
-            ),
-            cursorBrush = SolidColor(palette.accent),
-            keyboardOptions = KeyboardOptions(imeAction = imeAction),
-            keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
-            modifier = Modifier.fillMaxWidth().testTag(tag),
         )
     }
 }

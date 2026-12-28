@@ -1,47 +1,41 @@
 package com.kingzcheung.xime.ui.settings
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.twotone.VolumeOff
 import androidx.compose.material.icons.outlined.CloudQueue
-import androidx.compose.material.icons.outlined.ClosedCaption
-import androidx.compose.material.icons.outlined.FormatQuote
-import androidx.compose.material.icons.outlined.GraphicEq
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.Spellcheck
-import androidx.compose.material.icons.outlined.Tag
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.twotone.Cloud
+import androidx.compose.material.icons.twotone.ClosedCaption
 import androidx.compose.material.icons.twotone.Computer
+import androidx.compose.material.icons.twotone.EditNote
 import androidx.compose.material.icons.twotone.GraphicEq
+import androidx.compose.material.icons.twotone.Lock
+import androidx.compose.material.icons.twotone.Mic
+import androidx.compose.material.icons.twotone.Numbers
 import androidx.compose.material.icons.twotone.RecordVoiceOver
+import androidx.compose.material.icons.twotone.Spellcheck
 import androidx.compose.material.icons.twotone.Tune
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,8 +43,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,20 +55,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.kingzcheung.xime.BuildConfig
 import com.kingzcheung.xime.clipboard.sync.WindowsDevices
 import com.kingzcheung.xime.plugin.ExtensionManager
-import com.kingzcheung.xime.settings.InputLanguage
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.speech.AsrModelManager
 import com.kingzcheung.xime.speech.OnlineSpeechApi
@@ -86,22 +77,27 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal enum class SpeechSubPage(val title: String) {
-    MODEL("语音输入"),
-    REC("录音转写"),
-    CC("实时字幕"),
-    MIC("收音与输入"),
-    PUN("标点与空格"),
-    DICT("自定义纠错"),
-    CLOUD("在线服务"),
-    TXT("在线文本校正"),
-    AUDIO("在线语音识别"),
+internal enum class SpeechSubPage(val title: String, val depth: Int) {
+    MODEL("语音输入", 1),
+    REC("录音转写", 1),
+    CC("实时字幕", 1),
+    MIC("收音与输入", 1),
+    PUN("标点与空格", 1),
+    DICT("自定义纠错", 1),
+    CLOUD("在线服务", 1),
+    TXT("在线文本校正", 2),
+    AUDIO("在线语音识别", 2),
+}
+
+private fun parentSubPageOf(page: SpeechSubPage): SpeechSubPage? = when (page) {
+    SpeechSubPage.TXT, SpeechSubPage.AUDIO -> SpeechSubPage.CLOUD
+    else -> null
 }
 
 private fun subPageForSearchKeys(keys: List<String>): SpeechSubPage? {
     for (key in keys) {
         when (key) {
-            "自动选择", "手动指定", "按设备推荐配置", "语音包",
+            "自动选择", "手动指定", "一次识别", "二次校正", "按设备推荐配置", "语音包",
             "中文语音", "英文语音", "日语语音" -> return SpeechSubPage.MODEL
             "录音转文字", "精修语音包", "千问再听一遍", "录音和音视频" -> return SpeechSubPage.REC
             "实时字幕" -> return SpeechSubPage.CC
@@ -118,17 +114,18 @@ private fun subPageForSearchKeys(keys: List<String>): SpeechSubPage? {
     return null
 }
 
-/** 「屏蔽外放音」一行：右边写当前选的，点开单选框。 */
+/** 「屏蔽外放音」一行：原生 SettingsItem + 单选对话框。 */
 @Composable
 private fun VoiceOtherAudioItem(onChanged: (VoiceOtherAudio) -> Unit = {}) {
     val context = LocalContext.current
     var current by remember { mutableStateOf(SettingsPreferences.getSttOtherAudio(context)) }
     var picking by remember { mutableStateOf(false) }
-    SpeechNavRow(
-        title = "屏蔽外放音",
-        value = current.label,
-        subtitle = "说话时压低或暂停正在播放的音乐与视频",
+    SettingsItem(
         icon = Icons.AutoMirrored.TwoTone.VolumeOff,
+        title = "屏蔽外放音",
+        subtitle = "说话时压低或暂停正在播放的音乐与视频",
+        status = current.label,
+        showArrow = true,
         onClick = { picking = true },
     )
     if (picking) {
@@ -176,6 +173,7 @@ private fun VoiceOtherAudioItem(onChanged: (VoiceOtherAudio) -> Unit = {}) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SpeechToTextSettingsContent(
     onBack: () -> Unit,
@@ -183,7 +181,6 @@ fun SpeechToTextSettingsContent(
     onNavigateToSetupGuide: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    val palette = rememberSpeechUiPalette()
     val manager = remember { AsrModelManager(context) }
 
     var refreshTick by remember { mutableStateOf(0) }
@@ -191,16 +188,14 @@ fun SpeechToTextSettingsContent(
 
     var sttEnabled by remember(refreshTick) { mutableStateOf(SettingsPreferences.isSttEnabled(context)) }
     var useLocalSpeech by remember(refreshTick) { mutableStateOf(SettingsPreferences.isSttUseLocal(context)) }
-    var onlineCorrection by remember(refreshTick) {
-        mutableStateOf(
-            SettingsPreferences.isSttOnlineCorrection(context) &&
-                VoiceTextCorrectionApi.isConfigured(context),
-        )
+    val onlineCorrection = remember(refreshTick) {
+        SettingsPreferences.isSttOnlineCorrection(context) &&
+            VoiceTextCorrectionApi.isConfigured(context)
     }
-    var autoPunctuation by remember(refreshTick) { mutableStateOf(SettingsPreferences.isSttAutoPunctuation(context)) }
-    var pauseSpace by remember(refreshTick) { mutableStateOf(SettingsPreferences.isSttPauseSpace(context)) }
+    val autoPunctuation = remember(refreshTick) { SettingsPreferences.isSttAutoPunctuation(context) }
+    val pauseSpace = remember(refreshTick) { SettingsPreferences.isSttPauseSpace(context) }
     var arabicNumbers by remember(refreshTick) { mutableStateOf(SettingsPreferences.isSttArabicNumbers(context)) }
-    var correctionsEnabled by remember(refreshTick) { mutableStateOf(SettingsPreferences.isSttCorrections(context)) }
+    val correctionsEnabled = remember(refreshTick) { SettingsPreferences.isSttCorrections(context) }
     val correctionCount = remember(refreshTick, correctionsEnabled) {
         parseVoiceCorrectionEntries(SettingsPreferences.getSttCorrectionsText(context)).size
     }
@@ -219,27 +214,10 @@ fun SpeechToTextSettingsContent(
     val remoteTyping = remember(refreshTick) { SettingsPreferences.isSttRemoteTyping(context) }
 
     var activeSubPage by remember { mutableStateOf<SpeechSubPage?>(null) }
-    var subPageStack by remember { mutableStateOf(emptyList<SpeechSubPage>()) }
-    val overviewScroll = rememberScrollState()
-
-    fun openSubPage(target: SpeechSubPage, fromDetail: Boolean = false) {
-        if (fromDetail) {
-            val current = activeSubPage ?: SpeechSubPage.CLOUD
-            subPageStack = subPageStack + current
-        } else {
-            subPageStack = emptyList()
-        }
-        activeSubPage = target
-    }
 
     fun popSubPage() {
-        if (subPageStack.isNotEmpty()) {
-            val parent = subPageStack.last()
-            subPageStack = subPageStack.dropLast(1)
-            activeSubPage = parent
-        } else {
-            activeSubPage = null
-        }
+        val current = activeSubPage
+        activeSubPage = if (current != null) parentSubPageOf(current) else null
         refreshTick++
     }
 
@@ -248,226 +226,106 @@ fun SpeechToTextSettingsContent(
         val r = searchRequest ?: return@LaunchedEffect
         val dest = subPageForSearchKeys(r.keys)
         if (dest != null) {
-            subPageStack = if (dest == SpeechSubPage.TXT || dest == SpeechSubPage.AUDIO) {
-                listOf(SpeechSubPage.CLOUD)
-            } else {
-                emptyList()
-            }
             activeSubPage = dest
         } else if (r.keys.isNotEmpty()) {
-            subPageStack = emptyList()
             activeSubPage = null
         }
     }
 
-    Scaffold(
-        containerColor = palette.bg,
-    ) { padding ->
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(palette.bg)
-                .padding(padding),
-        ) {
-            val isWide = maxWidth >= 720.dp
-            val detailPage = activeSubPage ?: SpeechSubPage.MODEL
-            val primaryHighlight = when (detailPage) {
-                SpeechSubPage.TXT, SpeechSubPage.AUDIO -> SpeechSubPage.CLOUD
-                else -> detailPage
-            }
-
-            BackHandler(enabled = if (isWide) subPageStack.isNotEmpty() else activeSubPage != null) {
-                popSubPage()
-            }
-
-            if (isWide) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(18.dp),
-                ) {
-                    Surface(
-                        modifier = Modifier
-                            .weight(0.46f)
-                            .fillMaxHeight()
-                            .border(0.6.dp, palette.line, RoundedCornerShape(26.dp)),
-                        shape = RoundedCornerShape(26.dp),
-                        color = palette.bg,
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(overviewScroll)
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
+    SpeechLayeredSubPages(
+        page = activeSubPage,
+        depthOf = { it?.depth ?: 0 },
+        parentOf = ::parentSubPageOf,
+        onBack = ::popSubPage,
+    ) { page ->
+        val scrollState = rememberScrollState()
+        Scaffold(
+            modifier = Modifier.imePadding(),
+            containerColor = MaterialTheme.colorScheme.surface,
+            topBar = {
+                TopAppBar(
+                    title = { Text(page?.title ?: "语音转文本") },
+                    navigationIcon = {
+                        IconButton(
+                            onClick = { if (page == null) onBack() else popSubPage() },
+                            modifier = Modifier.testTag(if (page == null) "speech-root-back" else "speech-subpage-back"),
                         ) {
-                            SpeechOverviewPane(
-                                onBack = onBack,
-                                isWide = true,
-                                highlightedSubPage = primaryHighlight,
-                                sttEnabled = sttEnabled,
-                                onSttEnabledChange = {
-                                    sttEnabled = it
-                                    SettingsPreferences.setSttEnabled(context, it)
-                                    refreshTick++
-                                },
-                                useLocalSpeech = useLocalSpeech,
-                                onlineCorrection = onlineCorrection,
-                                dictationStatus = formatDictationOverviewStatus(choiceLanguages, manualMap),
-                                recStatus = formatReplayModeLabel(recMode),
-                                ccStatus = formatReplayModeLabel(ccMode),
-                                micStatus = formatMicOverviewStatus(
-                                    sttEnabled = sttEnabled,
-                                    remoteTyping = remoteTyping,
-                                    pillResume = pillResume,
-                                    bluetoothMic = bluetoothMic,
-                                    otherAudio = otherAudio,
-                                ),
-                                punctStatus = when {
-                                    autoPunctuation -> "自动标点"
-                                    pauseSpace -> "仅加空格"
-                                    else -> "关闭"
-                                },
-                                arabicNumbers = arabicNumbers,
-                                onArabicNumbersChange = {
-                                    arabicNumbers = it
-                                    SettingsPreferences.setSttArabicNumbers(context, it)
-                                },
-                                correctionsEnabled = correctionsEnabled,
-                                correctionCount = correctionCount,
-                                saveTuningAudio = saveTuningAudio,
-                                onSaveTuningAudioChange = {
-                                    saveTuningAudio = it
-                                    SettingsPreferences.setSttDebugRecord(context, it)
-                                },
-                                onOpenSubPage = { openSubPage(it, fromDetail = false) },
-                            )
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                         }
-                    }
-
-                    Surface(
-                        modifier = Modifier
-                            .weight(0.54f)
-                            .fillMaxHeight()
-                            .border(0.6.dp, palette.line, RoundedCornerShape(26.dp)),
-                        shape = RoundedCornerShape(26.dp),
-                        color = palette.bg,
-                    ) {
-                        val detailScroll = rememberScrollState()
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .settingsGutterScroll(detailScroll)
-                                .verticalScroll(detailScroll)
-                                .padding(horizontal = 18.dp, vertical = 10.dp),
-                        ) {
-                            SpeechDetailPane(
-                                page = detailPage,
-                                showBack = subPageStack.isNotEmpty(),
-                                onBack = ::popSubPage,
-                                sttEnabled = sttEnabled,
-                                onSttEnabledChange = {
-                                    sttEnabled = it
-                                    SettingsPreferences.setSttEnabled(context, it)
-                                    refreshTick++
-                                },
-                                useLocalSpeech = useLocalSpeech,
-                                onUseLocalSpeechChange = {
-                                    useLocalSpeech = it
-                                    refreshTick++
-                                },
-                                onStateChanged = { refreshTick++ },
-                                onOpenChildPage = { openSubPage(it, fromDetail = true) },
-                                onNavigateToSetupGuide = onNavigateToSetupGuide,
-                            )
-                            Spacer(Modifier.height(20.dp))
-                        }
-                    }
-                }
-            } else {
-                val page = activeSubPage
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                    ),
+                )
+            },
+        ) { padding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .settingsVerticalScroll(scrollState)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
                 if (page == null) {
-                    val horizontalPad = if (maxWidth <= 360.dp) 12.dp else 16.dp
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .settingsVerticalScroll(overviewScroll)
-                            .padding(horizontal = horizontalPad),
-                    ) {
-                        SpeechOverviewPane(
-                            onBack = onBack,
-                            isWide = false,
-                            highlightedSubPage = null,
+                    SpeechOverviewPane(
+                        sttEnabled = sttEnabled,
+                        onSttEnabledChange = {
+                            sttEnabled = it
+                            SettingsPreferences.setSttEnabled(context, it)
+                            refreshTick++
+                        },
+                        useLocalSpeech = useLocalSpeech,
+                        onlineCorrection = onlineCorrection,
+                        dictationStatus = formatDictationOverviewStatus(choiceLanguages, manualMap),
+                        recStatus = formatReplayModeLabel(recMode),
+                        ccStatus = formatReplayModeLabel(ccMode),
+                        micStatus = formatMicOverviewStatus(
                             sttEnabled = sttEnabled,
-                            onSttEnabledChange = {
-                                sttEnabled = it
-                                SettingsPreferences.setSttEnabled(context, it)
-                                refreshTick++
-                            },
-                            useLocalSpeech = useLocalSpeech,
-                            onlineCorrection = onlineCorrection,
-                            dictationStatus = formatDictationOverviewStatus(choiceLanguages, manualMap),
-                            recStatus = formatReplayModeLabel(recMode),
-                            ccStatus = formatReplayModeLabel(ccMode),
-                            micStatus = formatMicOverviewStatus(
-                                sttEnabled = sttEnabled,
-                                remoteTyping = remoteTyping,
-                                pillResume = pillResume,
-                                bluetoothMic = bluetoothMic,
-                                otherAudio = otherAudio,
-                            ),
-                            punctStatus = when {
-                                autoPunctuation -> "自动标点"
-                                pauseSpace -> "仅加空格"
-                                else -> "关闭"
-                            },
-                            arabicNumbers = arabicNumbers,
-                            onArabicNumbersChange = {
-                                arabicNumbers = it
-                                SettingsPreferences.setSttArabicNumbers(context, it)
-                            },
-                            correctionsEnabled = correctionsEnabled,
-                            correctionCount = correctionCount,
-                            saveTuningAudio = saveTuningAudio,
-                            onSaveTuningAudioChange = {
-                                saveTuningAudio = it
-                                SettingsPreferences.setSttDebugRecord(context, it)
-                            },
-                            onOpenSubPage = { openSubPage(it, fromDetail = false) },
-                        )
-                        Spacer(Modifier.height(24.dp))
-                    }
+                            remoteTyping = remoteTyping,
+                            pillResume = pillResume,
+                            bluetoothMic = bluetoothMic,
+                            otherAudio = otherAudio,
+                        ),
+                        punctStatus = when {
+                            autoPunctuation -> "自动标点"
+                            pauseSpace -> "仅加空格"
+                            else -> "关闭"
+                        },
+                        arabicNumbers = arabicNumbers,
+                        onArabicNumbersChange = {
+                            arabicNumbers = it
+                            SettingsPreferences.setSttArabicNumbers(context, it)
+                        },
+                        correctionsEnabled = correctionsEnabled,
+                        correctionCount = correctionCount,
+                        saveTuningAudio = saveTuningAudio,
+                        onSaveTuningAudioChange = {
+                            saveTuningAudio = it
+                            SettingsPreferences.setSttDebugRecord(context, it)
+                        },
+                        onOpenSubPage = { activeSubPage = it },
+                    )
                 } else {
-                    val detailScroll = rememberScrollState()
-                    val horizontalPad = if (maxWidth <= 360.dp) 12.dp else 16.dp
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .settingsVerticalScroll(detailScroll)
-                            .padding(horizontal = horizontalPad),
-                    ) {
-                        SpeechDetailPane(
-                            page = page,
-                            showBack = true,
-                            onBack = ::popSubPage,
-                            sttEnabled = sttEnabled,
-                            onSttEnabledChange = {
-                                sttEnabled = it
-                                SettingsPreferences.setSttEnabled(context, it)
-                                refreshTick++
-                            },
-                            useLocalSpeech = useLocalSpeech,
-                            onUseLocalSpeechChange = {
-                                useLocalSpeech = it
-                                refreshTick++
-                            },
-                            onStateChanged = { refreshTick++ },
-                            onOpenChildPage = { openSubPage(it, fromDetail = true) },
-                            onNavigateToSetupGuide = onNavigateToSetupGuide,
-                        )
-                        Spacer(Modifier.height(24.dp))
-                    }
+                    SpeechDetailPane(
+                        page = page,
+                        sttEnabled = sttEnabled,
+                        onSttEnabledChange = {
+                            sttEnabled = it
+                            SettingsPreferences.setSttEnabled(context, it)
+                            refreshTick++
+                        },
+                        useLocalSpeech = useLocalSpeech,
+                        onUseLocalSpeechChange = {
+                            useLocalSpeech = it
+                            refreshTick++
+                        },
+                        onStateChanged = { refreshTick++ },
+                        onOpenChildPage = { activeSubPage = it },
+                        onNavigateToSetupGuide = onNavigateToSetupGuide,
+                    )
                 }
+                Spacer(Modifier.height(8.dp))
             }
         }
     }
@@ -492,9 +350,6 @@ private fun formatMicOverviewStatus(
 
 @Composable
 private fun SpeechOverviewPane(
-    onBack: () -> Unit,
-    isWide: Boolean,
-    highlightedSubPage: SpeechSubPage?,
     sttEnabled: Boolean,
     onSttEnabledChange: (Boolean) -> Unit,
     useLocalSpeech: Boolean,
@@ -512,7 +367,6 @@ private fun SpeechOverviewPane(
     onSaveTuningAudioChange: (Boolean) -> Unit,
     onOpenSubPage: (SpeechSubPage) -> Unit,
 ) {
-    val palette = rememberSpeechUiPalette()
     val usesCloud = !useLocalSpeech || onlineCorrection
     val privacyStatusText = when {
         !sttEnabled -> "语音输入已关闭"
@@ -523,160 +377,127 @@ private fun SpeechOverviewPane(
     }
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(52.dp),
+        modifier = Modifier.padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier.offset(x = (-10).dp).testTag("speech-root-back"),
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "返回",
-                tint = palette.ink,
-            )
-        }
+        Icon(
+            imageVector = if (usesCloud) Icons.Outlined.CloudQueue else Icons.Outlined.VerifiedUser,
+            contentDescription = null,
+            tint = if (sttEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(17.dp),
+        )
+        Text(
+            text = privacyStatusText,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            color = if (sttEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("speech-privacy-status"),
+        )
     }
 
-    // 顶部标题与隐私状态 + 波形视觉区
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 4.dp, end = 2.dp, bottom = 6.dp),
-    ) {
-        SpeechHeroWaveform(
-            width = if (isWide) 136.dp else 148.dp,
-            height = 72.dp,
-            modifier = Modifier.align(Alignment.CenterEnd),
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth(0.72f)
-                .padding(vertical = 6.dp),
-        ) {
-            Text(
-                text = "语音转文本",
-                fontSize = 27.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = (-0.5).sp,
-                color = palette.ink,
-            )
-            Row(
-                modifier = Modifier.padding(top = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Icon(
-                    imageVector = if (usesCloud) Icons.Outlined.CloudQueue else Icons.Outlined.VerifiedUser,
-                    contentDescription = null,
-                    tint = if (sttEnabled) palette.accent else palette.muted,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    text = privacyStatusText,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = if (sttEnabled) palette.accent else palette.muted,
-                    modifier = Modifier.testTag("speech-privacy-status"),
+    if (!sttEnabled) {
+        SettingsSection(title = "语音开关") {
+            Box(Modifier.testTag("speech-quick-enable")) {
+                SettingsToggleItem(
+                    icon = Icons.TwoTone.Mic,
+                    title = "语音转文本",
+                    subtitle = "关闭时不显示键盘麦克风，也不下载语音模型",
+                    checked = false,
+                    onCheckedChange = onSttEnabledChange,
                 )
             }
         }
     }
 
-    if (!sttEnabled) {
-        Spacer(Modifier.height(8.dp))
-        SpeechCardGroup {
-            SpeechSwitchRow(
-                title = "语音转文本",
-                subtitle = "关闭时不显示键盘麦克风，也不下载语音模型",
-                checked = false,
-                icon = Icons.Outlined.Mic,
-                tag = "speech-quick-enable",
-                onCheckedChange = onSttEnabledChange,
+    SettingsSection(title = "识别方式") {
+        Box(Modifier.testTag("speech-nav:model")) {
+            SettingsItem(
+                icon = Icons.TwoTone.Mic,
+                title = "语音输入",
+                subtitle = "按语种设置自动选择、一次识别与二次校正模型",
+                status = dictationStatus,
+                showArrow = true,
+                onClick = { onOpenSubPage(SpeechSubPage.MODEL) },
+            )
+        }
+        SettingsRowDivider()
+        Box(Modifier.testTag("speech-nav:rec")) {
+            SettingsItem(
+                icon = Icons.TwoTone.GraphicEq,
+                title = "录音转写",
+                subtitle = "长录音与音视频转写的整段复听精修",
+                status = recStatus,
+                showArrow = true,
+                onClick = { onOpenSubPage(SpeechSubPage.REC) },
+            )
+        }
+        SettingsRowDivider()
+        Box(Modifier.testTag("speech-nav:cc")) {
+            SettingsItem(
+                icon = Icons.TwoTone.ClosedCaption,
+                title = "实时字幕",
+                subtitle = "后台与悬浮实时字幕的复听设置",
+                status = ccStatus,
+                showArrow = true,
+                onClick = { onOpenSubPage(SpeechSubPage.CC) },
+            )
+        }
+        SettingsRowDivider()
+        Box(Modifier.testTag("speech-nav:mic")) {
+            SettingsItem(
+                icon = Icons.TwoTone.Tune,
+                title = "收音与输入",
+                subtitle = "连续语音、蓝牙耳机收音、屏蔽外放音与隔空输入",
+                status = micStatus,
+                showArrow = true,
+                onClick = { onOpenSubPage(SpeechSubPage.MIC) },
             )
         }
     }
 
-    SpeechGroupCaption(title = "识别方式")
-    SpeechCardGroup(modifier = Modifier.settingsSearchAnchor("识别方式")) {
-        SpeechNavRow(
-            title = "语音输入",
-            value = dictationStatus,
-            icon = Icons.Outlined.Mic,
-            active = isWide && highlightedSubPage == SpeechSubPage.MODEL,
-            tag = "speech-nav:model",
-            onClick = { onOpenSubPage(SpeechSubPage.MODEL) },
-        )
-        SpeechCardDivider(withIconIndent = true)
-        SpeechNavRow(
-            title = "录音转写",
-            value = recStatus,
-            icon = Icons.Outlined.GraphicEq,
-            active = isWide && highlightedSubPage == SpeechSubPage.REC,
-            tag = "speech-nav:rec",
-            onClick = { onOpenSubPage(SpeechSubPage.REC) },
-        )
-        SpeechCardDivider(withIconIndent = true)
-        SpeechNavRow(
-            title = "实时字幕",
-            value = ccStatus,
-            icon = Icons.Outlined.ClosedCaption,
-            active = isWide && highlightedSubPage == SpeechSubPage.CC,
-            tag = "speech-nav:cc",
-            onClick = { onOpenSubPage(SpeechSubPage.CC) },
-        )
-        SpeechCardDivider(withIconIndent = true)
-        SpeechNavRow(
-            title = "收音与输入",
-            value = micStatus,
-            icon = Icons.Outlined.Tune,
-            active = isWide && highlightedSubPage == SpeechSubPage.MIC,
-            tag = "speech-nav:mic",
-            onClick = { onOpenSubPage(SpeechSubPage.MIC) },
-        )
-    }
-
-    SpeechGroupCaption(title = "文字格式")
-    SpeechCardGroup(modifier = Modifier.settingsSearchAnchor("文字格式")) {
-        SpeechNavRow(
-            title = "标点与空格",
-            value = punctStatus,
-            icon = Icons.Outlined.FormatQuote,
-            active = isWide && highlightedSubPage == SpeechSubPage.PUN,
-            tag = "speech-nav:pun",
-            onClick = { onOpenSubPage(SpeechSubPage.PUN) },
-        )
-        SpeechCardDivider(withIconIndent = true)
-        SpeechSwitchRow(
-            title = "使用阿拉伯数字",
-            subtitle = if (arabicNumbers) "三百二十五 → 325" else "保留中文数字",
-            checked = arabicNumbers,
-            icon = Icons.Outlined.Tag,
-            tag = "speech-arabic-numbers",
-            onCheckedChange = onArabicNumbersChange,
-        )
-        SpeechCardDivider(withIconIndent = true)
-        SpeechNavRow(
-            title = "自定义纠错",
-            value = when {
-                !correctionsEnabled -> "关闭"
-                correctionCount > 0 -> "已开启 · $correctionCount 条"
-                else -> "已开启"
-            },
-            icon = Icons.Outlined.Spellcheck,
-            active = isWide && highlightedSubPage == SpeechSubPage.DICT,
-            tag = "speech-nav:dict",
-            onClick = { onOpenSubPage(SpeechSubPage.DICT) },
-        )
+    SettingsSection(title = "文字格式") {
+        Box(Modifier.testTag("speech-nav:pun")) {
+            SettingsItem(
+                icon = Icons.TwoTone.EditNote,
+                title = "标点与空格",
+                subtitle = "自动补全标点符号与停顿空格",
+                status = punctStatus,
+                showArrow = true,
+                onClick = { onOpenSubPage(SpeechSubPage.PUN) },
+            )
+        }
+        SettingsRowDivider()
+        Box(Modifier.testTag("speech-arabic-numbers")) {
+            SettingsToggleItem(
+                icon = Icons.TwoTone.Numbers,
+                title = "使用阿拉伯数字",
+                subtitle = if (arabicNumbers) "三百二十五 → 325" else "保留中文数字",
+                checked = arabicNumbers,
+                onCheckedChange = onArabicNumbersChange,
+            )
+        }
+        SettingsRowDivider()
+        Box(Modifier.testTag("speech-nav:dict")) {
+            SettingsItem(
+                icon = Icons.TwoTone.Spellcheck,
+                title = "自定义纠错",
+                subtitle = "按词表自动替换常认错的同音词",
+                status = when {
+                    !correctionsEnabled -> "关闭"
+                    correctionCount > 0 -> "已开启 · $correctionCount 条"
+                    else -> "已开启"
+                },
+                showArrow = true,
+                onClick = { onOpenSubPage(SpeechSubPage.DICT) },
+            )
+        }
     }
 
     val onlineSupported = VoiceTextCorrectionApi.isSupported()
     val showDebugRecord = OfflineAsrSettings.isSupported() && (BuildConfig.DEV_TOOLS || BuildConfig.DEBUG)
     if (onlineSupported || showDebugRecord) {
-        SpeechGroupCaption(title = "联网与隐私")
-        SpeechCardGroup(modifier = Modifier.settingsSearchAnchor("联网与隐私")) {
+        SettingsSection(title = "联网与隐私") {
             if (onlineSupported) {
                 val cloudValue = when {
                     !useLocalSpeech && onlineCorrection -> "已开启"
@@ -684,27 +505,30 @@ private fun SpeechOverviewPane(
                     !useLocalSpeech -> "仅语音识别"
                     else -> "全部关闭"
                 }
-                SpeechNavRow(
-                    title = "在线服务",
-                    value = cloudValue,
-                    icon = Icons.Outlined.CloudQueue,
-                    active = isWide && highlightedSubPage == SpeechSubPage.CLOUD,
-                    tag = "speech-nav:cloud",
-                    onClick = { onOpenSubPage(SpeechSubPage.CLOUD) },
-                )
+                Box(Modifier.testTag("speech-nav:cloud")) {
+                    SettingsItem(
+                        icon = Icons.TwoTone.Cloud,
+                        title = "在线服务",
+                        subtitle = "在线文本校正与在线语音识别接口配置",
+                        status = cloudValue,
+                        showArrow = true,
+                        onClick = { onOpenSubPage(SpeechSubPage.CLOUD) },
+                    )
+                }
             }
             if (onlineSupported && showDebugRecord) {
-                SpeechCardDivider(withIconIndent = true)
+                SettingsRowDivider()
             }
             if (showDebugRecord) {
-                SpeechSwitchRow(
-                    title = "保存语音调优录音",
-                    subtitle = if (saveTuningAudio) "仅存本机，最多 300 段或 500 MB" else "",
-                    checked = saveTuningAudio,
-                    icon = Icons.Outlined.Lock,
-                    tag = "speech-debug-record",
-                    onCheckedChange = onSaveTuningAudioChange,
-                )
+                Box(Modifier.testTag("speech-debug-record")) {
+                    SettingsToggleItem(
+                        icon = Icons.TwoTone.Lock,
+                        title = "保存语音调优录音",
+                        subtitle = if (saveTuningAudio) "仅存本机，最多 300 段或 500 MB" else "",
+                        checked = saveTuningAudio,
+                        onCheckedChange = onSaveTuningAudioChange,
+                    )
+                }
             }
         }
     }
@@ -713,8 +537,6 @@ private fun SpeechOverviewPane(
 @Composable
 private fun SpeechDetailPane(
     page: SpeechSubPage,
-    showBack: Boolean,
-    onBack: () -> Unit,
     sttEnabled: Boolean,
     onSttEnabledChange: (Boolean) -> Unit,
     useLocalSpeech: Boolean,
@@ -723,11 +545,6 @@ private fun SpeechDetailPane(
     onOpenChildPage: (SpeechSubPage) -> Unit,
     onNavigateToSetupGuide: () -> Unit,
 ) {
-    SpeechSubPageHeader(
-        title = page.title,
-        showBack = showBack,
-        onBack = onBack,
-    )
     when (page) {
         SpeechSubPage.MODEL -> SpeechDictationModelSubPage(
             onNavigateToSetupGuide = onNavigateToSetupGuide,
@@ -777,53 +594,57 @@ private fun SpeechMicInputSubPage(
     onNavigateToSetupGuide: () -> Unit,
 ) {
     val context = LocalContext.current
-    Column(modifier = Modifier.fillMaxWidth().settingsSearchAnchor("收音与连续说话")) {
-        SpeechCardGroup {
-            SpeechSwitchRow(
-                title = "语音转文本",
-                subtitle = if (sttEnabled) "点工具栏麦克风说话，转成文字" else "关闭时不显示麦克风，也不下载语音模型",
-                subtitleJumps = listOf("按键与手势 › 长按空格"),
-                checked = sttEnabled,
-                icon = Icons.TwoTone.GraphicEq,
-                tag = "speech-master-switch",
-                onCheckedChange = onSttEnabledChange,
-            )
+    Column(
+        modifier = Modifier.fillMaxWidth().settingsSearchAnchor("收音与连续说话"),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        SettingsSection(title = "语音开关") {
+            Box(Modifier.testTag("speech-master-switch")) {
+                SettingsToggleItem(
+                    icon = Icons.TwoTone.GraphicEq,
+                    title = "语音转文本",
+                    subtitle = if (sttEnabled) "点工具栏麦克风说话，转成文字" else "关闭时不显示麦克风，也不下载语音模型",
+                    subtitleJumps = listOf("按键与手势 › 长按空格"),
+                    checked = sttEnabled,
+                    onCheckedChange = onSttEnabledChange,
+                )
+            }
         }
 
         if (sttEnabled) {
-            SpeechGroupCaption(title = "收音与连续说话")
-            SpeechCardGroup {
+            SettingsSection(title = "收音与连续说话") {
                 VoiceOtherAudioItem(onChanged = { onStateChanged() })
-                SpeechCardDivider(withIconIndent = true)
+                SettingsRowDivider()
                 var pillResume by remember { mutableStateOf(SettingsPreferences.isSttPillResume(context)) }
-                SpeechSwitchRow(
+                SettingsToggleItem(
+                    icon = Icons.TwoTone.RecordVoiceOver,
                     title = "连续语音",
                     subtitle = "发完消息后在同一个输入框里接着听",
                     checked = pillResume,
-                    icon = Icons.TwoTone.RecordVoiceOver,
                     onCheckedChange = {
                         pillResume = it
                         SettingsPreferences.setSttPillResume(context, it)
                         onStateChanged()
                     },
                 )
-                SpeechCardDivider(withIconIndent = true)
+                SettingsRowDivider()
                 var bluetoothMic by remember { mutableStateOf(SettingsPreferences.isSttBluetoothMic(context)) }
-                SpeechSwitchRow(
+                SettingsToggleItem(
+                    icon = Icons.TwoTone.RecordVoiceOver,
                     title = "用蓝牙耳机的麦克风",
                     subtitle = "连接蓝牙耳机时用耳机收音；说话期间耳机音质暂时切换为通话模式",
                     checked = bluetoothMic,
-                    icon = Icons.TwoTone.RecordVoiceOver,
                     onCheckedChange = {
                         bluetoothMic = it
                         SettingsPreferences.setSttBluetoothMic(context, it)
                         onStateChanged()
                     },
                 )
-                SpeechCardDivider(withIconIndent = true)
+                SettingsRowDivider()
                 var remoteTyping by remember { mutableStateOf(SettingsPreferences.isSttRemoteTyping(context)) }
                 val computers = WindowsDevices.saved.value
-                SpeechSwitchRow(
+                SettingsToggleItem(
+                    icon = Icons.TwoTone.Computer,
                     title = "隔空输入",
                     subtitle = if (computers.isEmpty()) {
                         "说话内容发送到电脑，需先在「剪贴板同步」配对电脑"
@@ -831,7 +652,6 @@ private fun SpeechMicInputSubPage(
                         "说话内容直接发送到已配对电脑，不在手机上屏"
                     },
                     checked = remoteTyping,
-                    icon = Icons.TwoTone.Computer,
                     onCheckedChange = {
                         remoteTyping = it
                         SettingsPreferences.setSttRemoteTyping(context, it)
@@ -841,13 +661,13 @@ private fun SpeechMicInputSubPage(
             }
         }
 
-        SpeechGroupCaption(title = "配置向导")
-        SpeechCardGroup {
-            SpeechNavRow(
+        SettingsSection(title = "配置向导") {
+            SettingsItem(
+                icon = Icons.TwoTone.Tune,
                 title = "按设备推荐配置",
                 subtitle = "回答几个问题，自动配置适合本机的语音方案",
-                icon = Icons.TwoTone.Tune,
                 onClick = onNavigateToSetupGuide,
+                showArrow = true,
             )
         }
     }
@@ -865,26 +685,34 @@ private fun SpeechCloudHubSubPage(
         VoiceTextCorrectionApi.isConfigured(context)
     val audioActive = !useLocalSpeech
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        SpeechSubPageHint("两个服务独立配置。开启前，请确认允许发送的内容。")
-        SpeechCardGroup {
-            SpeechNavRow(
-                title = "在线文本校正",
-                value = if (txtActive) "已开启" else "关闭",
-                subtitle = "只发送识别文字和语种，不上传录音",
-                tag = "speech-cloud:txt",
-                onClick = onOpenTextCorrection,
-            )
-            SpeechCardDivider()
-            SpeechNavRow(
-                title = "在线语音识别",
-                value = if (audioActive) "已开启" else "关闭",
-                subtitle = "发送录音到所选在线语音服务",
-                tag = "speech-cloud:audio",
-                onClick = onOpenOnlineSpeech,
-            )
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        SettingsSection(title = "在线服务") {
+            Box(Modifier.testTag("speech-cloud:txt")) {
+                SettingsItem(
+                    icon = Icons.TwoTone.Spellcheck,
+                    title = "在线文本校正",
+                    subtitle = "只发送识别文字和语种，不上传录音",
+                    status = if (txtActive) "已开启" else "关闭",
+                    showArrow = true,
+                    onClick = onOpenTextCorrection,
+                )
+            }
+            SettingsRowDivider()
+            Box(Modifier.testTag("speech-cloud:audio")) {
+                SettingsItem(
+                    icon = Icons.TwoTone.Cloud,
+                    title = "在线语音识别",
+                    subtitle = "发送录音到所选在线语音服务",
+                    status = if (audioActive) "已开启" else "关闭",
+                    showArrow = true,
+                    onClick = onOpenOnlineSpeech,
+                )
+            }
         }
-        SpeechFootnote("接口密钥仅保存在本机，不随备份导出。第三方服务对数据的保留方式取决于其隐私政策。")
+        SettingsNote("两个服务独立配置。接口密钥仅保存在本机，不随备份导出；第三方服务对数据的保留方式取决于其隐私政策。")
     }
 }
 
@@ -905,7 +733,6 @@ internal fun OnlineTextCorrectionSection(
     onStateChanged: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    val palette = rememberSpeechUiPalette()
     val scope = rememberCoroutineScope()
     val api = VoiceTextCorrectionApi
     val saved = remember { api.config(context) }
@@ -943,15 +770,17 @@ internal fun OnlineTextCorrectionSection(
         else -> null
     }
 
-    Column(modifier = Modifier.fillMaxWidth().settingsSearchAnchor("在线文本校正")) {
-        if (showHeader) {
-            SpeechGroupCaption(title = "在线文本校正")
-        } else {
-            SpeechSubPageHint("松手后，将本次识别文字和语种发送给所选服务校正同音字。不发送录音、输入框上下文或剪贴板内容。")
+    Column(
+        modifier = Modifier.fillMaxWidth().settingsSearchAnchor("在线文本校正"),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        if (!showHeader) {
+            SettingsNote("松手后，将本次识别文字和语种发送给所选服务校正同音字。不发送录音、输入框上下文或剪贴板内容。")
         }
 
-        SpeechCardGroup {
-            SpeechSwitchRow(
+        SettingsSection(title = if (showHeader) "在线文本校正" else "校正方式") {
+            SettingsToggleItem(
+                icon = Icons.TwoTone.Spellcheck,
                 title = "本地识别后在线校正",
                 subtitle = "服务商：$providerLabel",
                 checked = enabled && useLocal && configured,
@@ -964,7 +793,7 @@ internal fun OnlineTextCorrectionSection(
                     }
                 },
             )
-            SpeechCardDivider()
+            SettingsRowDivider()
             SettingsChoiceRow(
                 title = "校正等待上限",
                 detail = "超过 ${formatCorrectionTimeout(timeoutMs)} 未返回时立即使用本地结果，无痕模式与密码框中自动跳过",
@@ -983,22 +812,30 @@ internal fun OnlineTextCorrectionSection(
             }
         }
 
-        SpeechGroupCaption(title = "接口配置")
-        if (!configured && !editingKey) {
-            SpeechCardGroup {
-                SpeechMetricSplitRow(label = "服务商", value = providerLabel)
-                SpeechCardDivider()
-                SpeechMetricSplitRow(label = "API 密钥", value = "未配置")
-            }
-            SpeechFootnote("密钥仅保存在本机，不随备份导出。")
-            SpeechPrimaryPillButton(
-                label = "配置接口密钥",
-                tag = "speech-correction-open-config",
-                onClick = { editingKey = true },
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-            )
-        } else {
-            SpeechCardGroup {
+        SettingsSection(title = "接口配置") {
+            if (!configured && !editingKey) {
+                SettingsListRow(
+                    title = "服务商",
+                    detail = providerLabel,
+                    trailing = {
+                        Text(
+                            text = "未配置密钥",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = 12.dp),
+                        )
+                    },
+                )
+                SettingsRowDivider()
+                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Button(
+                        onClick = { editingKey = true },
+                        modifier = Modifier.fillMaxWidth().testTag("speech-correction-open-config"),
+                    ) {
+                        Text("配置接口密钥")
+                    }
+                }
+            } else {
                 Column(
                     Modifier.fillMaxWidth().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1048,10 +885,7 @@ internal fun OnlineTextCorrectionSection(
                             }
                         }
                         TextButton(onClick = { expanded = !expanded }) {
-                            Text(
-                                text = if (expanded) "收起校正接口配置" else "修改校正接口配置",
-                                color = palette.accent,
-                            )
+                            Text(if (expanded) "收起校正接口配置" else "修改校正接口配置")
                         }
                     }
                     if (expanded) {
@@ -1084,7 +918,11 @@ internal fun OnlineTextCorrectionSection(
                         Text(
                             "状态：$status",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = if (status.startsWith("可用")) palette.accent else palette.dim,
+                            color = if (status.startsWith("可用")) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                             modifier = Modifier.weight(1f).testTag("speech-correction-api-status"),
                         )
                         OutlinedButton(
@@ -1105,13 +943,13 @@ internal fun OnlineTextCorrectionSection(
                     }
                 }
             }
-            SpeechFootnote("密钥仅保存在本机，不随备份导出。仅发送当次识别文本与语种，不上传原始音频、输入框上下文或剪贴板。")
         }
+        SettingsNote("密钥仅保存在本机，不随备份导出。仅发送当次识别文本与语种，不上传原始音频、输入框上下文或剪贴板。")
     }
 }
 
 /**
- * 内置在线语音识别子页：未配置且关闭时收起密钥输入框，支持服务商预设、自定义 POST 模板与已安装语音插件切换。
+ * 内置在线语音识别子页：原生设置样式，支持服务商预设、自定义 POST 模板与已安装语音插件切换。
  */
 @Composable
 internal fun OnlineSpeechApiSection(
@@ -1119,7 +957,6 @@ internal fun OnlineSpeechApiSection(
     onUseLocalChanged: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
-    val palette = rememberSpeechUiPalette()
     val scope = rememberCoroutineScope()
     val api = OnlineSpeechApi
     val saved = remember { api.migrateFromPlugin(context); api.config(context) }
@@ -1187,32 +1024,34 @@ internal fun OnlineSpeechApiSection(
     val providerName = if (custom) "自定义接口" else api.presets.firstOrNull { it.url == baseUrl }?.name ?: "自定义接口"
     val ready = routeReady(route)
 
-    Column(modifier = Modifier.fillMaxWidth().settingsSearchAnchor("在线语音")) {
-        if (showHeader) {
-            SpeechGroupCaption(title = "在线语音")
-        } else {
-            SpeechSubPageHint("开启后说话优先发送到所选在线服务识别；网络异常或失败时自动回退本地模型。")
+    Column(
+        modifier = Modifier.fillMaxWidth().settingsSearchAnchor("在线语音"),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        if (!showHeader) {
+            SettingsNote("开启后说话优先发送到所选在线服务识别；网络异常或失败时自动回退本地模型。")
         }
 
-        SpeechCardGroup {
-            SpeechSwitchRow(
-                title = "优先使用在线语音",
-                subtitle = if (ready) "在线识别失败时自动改用本地模型" else "请先在下方完成服务接口配置",
-                checked = preferOnline && ready,
-                enabled = ready,
-                tag = "speech-prefer-online",
-                onCheckedChange = {
-                    preferOnline = it
-                    if (it) SettingsPreferences.setSttOnlinePluginId(context, route)
-                    SettingsPreferences.setSttUseLocal(context, !it)
-                    onUseLocalChanged(!it)
-                },
-            )
+        SettingsSection(title = if (showHeader) "在线语音" else "识别路由") {
+            Box(Modifier.testTag("speech-prefer-online")) {
+                SettingsToggleItem(
+                    icon = Icons.TwoTone.Cloud,
+                    title = "优先使用在线语音",
+                    subtitle = if (ready) "在线识别失败时自动改用本地模型" else "请先在下方完成服务接口配置",
+                    checked = preferOnline && ready,
+                    enabled = ready,
+                    onCheckedChange = {
+                        preferOnline = it
+                        if (it) SettingsPreferences.setSttOnlinePluginId(context, route)
+                        SettingsPreferences.setSttUseLocal(context, !it)
+                        onUseLocalChanged(!it)
+                    },
+                )
+            }
         }
 
         if (plugins.isNotEmpty()) {
-            SpeechGroupCaption(title = "语音服务来源")
-            SpeechCardGroup {
+            SettingsSection(title = "语音服务来源") {
                 SettingsItem(
                     icon = Icons.TwoTone.GraphicEq,
                     title = "上面填的接口",
@@ -1221,7 +1060,7 @@ internal fun OnlineSpeechApiSection(
                     onClick = { choose(api.BUILTIN_ID) },
                 )
                 plugins.forEach { (id, _) ->
-                    SpeechCardDivider()
+                    SettingsRowDivider()
                     val chosen = id == route
                     SettingsItem(
                         icon = Icons.TwoTone.GraphicEq,
@@ -1236,22 +1075,30 @@ internal fun OnlineSpeechApiSection(
             }
         }
 
-        SpeechGroupCaption(title = "接口配置")
-        if (!configured && !editingKey) {
-            SpeechCardGroup {
-                SpeechMetricSplitRow(label = "服务商", value = providerName)
-                SpeechCardDivider()
-                SpeechMetricSplitRow(label = "API 密钥", value = "未配置")
-            }
-            SpeechFootnote("密钥保存在本机，不随备份导出。检测连接时会发送一秒静音音频。")
-            SpeechPrimaryPillButton(
-                label = "配置接口密钥",
-                tag = "speech-api-open-config",
-                onClick = { editingKey = true },
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-            )
-        } else {
-            SpeechCardGroup {
+        SettingsSection(title = "接口配置") {
+            if (!configured && !editingKey) {
+                SettingsListRow(
+                    title = "服务商",
+                    detail = providerName,
+                    trailing = {
+                        Text(
+                            text = "未配置密钥",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = 12.dp),
+                        )
+                    },
+                )
+                SettingsRowDivider()
+                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Button(
+                        onClick = { editingKey = true },
+                        modifier = Modifier.fillMaxWidth().testTag("speech-api-open-config"),
+                    ) {
+                        Text("配置接口密钥")
+                    }
+                }
+            } else {
                 Column(
                     Modifier.fillMaxWidth().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1296,10 +1143,7 @@ internal fun OnlineSpeechApiSection(
                             }
                         }
                         TextButton(onClick = { expanded = !expanded }) {
-                            Text(
-                                text = if (expanded) "收起接口配置" else "修改接口配置",
-                                color = palette.accent,
-                            )
+                            Text(if (expanded) "收起接口配置" else "修改接口配置")
                         }
                     }
                     if (expanded) {
@@ -1367,7 +1211,11 @@ internal fun OnlineSpeechApiSection(
                         Text(
                             "状态：$status",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = if (status.startsWith("可用")) palette.accent else palette.dim,
+                            color = if (status.startsWith("可用")) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                             modifier = Modifier.weight(1f).testTag("speech-api-status"),
                         )
                         OutlinedButton(
@@ -1388,10 +1236,10 @@ internal fun OnlineSpeechApiSection(
                     }
                 }
             }
-            SpeechFootnote(
-                if (volcengine) "新版填写 API Key；旧版鉴权在接口配置里填写 App ID 和 Access Token。"
-                else "密钥仅保存在本机。检测连接会向所选服务发送一秒测试静音。",
-            )
         }
+        SettingsNote(
+            if (volcengine) "新版填写 API Key；旧版鉴权在接口配置里填写 App ID 和 Access Token。"
+            else "密钥仅保存在本机。检测连接会向所选服务发送一秒测试静音。",
+        )
     }
 }

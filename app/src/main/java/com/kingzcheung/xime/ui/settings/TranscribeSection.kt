@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.kingzcheung.xime.transcribe.TranscribeActivity
 import com.kingzcheung.xime.transcribe.TranscribePlugin
@@ -47,17 +46,17 @@ internal fun TranscribeSettingsEntry() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var active by remember { mutableStateOf(TranscribePlugin.isActive(context)) }
-    SpeechGroupCaption(title = "录音和音视频")
-    SpeechCardGroup(modifier = Modifier.settingsSearchAnchor("录音和音视频")) {
-        SpeechNavRow(
+    SettingsSection(title = "录音和音视频") {
+        SettingsItem(
+            icon = Icons.TwoTone.GraphicEq,
             title = "录音转文字",
-            value = if (active) "打开" else "启用",
             subtitle = if (active) {
                 "会议、课堂边录边转，或导入音频、视频文件在本机转写"
             } else {
                 "点击启用本机录音与音视频转写工具，无需联网"
             },
-            icon = Icons.TwoTone.GraphicEq,
+            status = if (active) "打开" else "启用",
+            showArrow = true,
             onClick = {
                 if (active) {
                     TranscribeActivity.open(context)
