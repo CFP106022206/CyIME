@@ -289,8 +289,8 @@ data class KeyboardInputPreferences(
     /** 化学式（硫酸亚铁 FeSO₄、高锰酸钾 KMnO₄、氢氧化钙 Ca(OH)₂），默认关；
      *  Rime 选项 cyime_chemical_formulas，映射表 assets/rime_chinese/opencc/cyime_chemistry.txt。只在候选整词等于物质名时追加，不挪原词。 */
     val chemicalFormulas: Boolean = false,
-    /** 打希腊字母名出希腊字母（xita θ、pi π、alpha α），别人请求，默认关；Rime 选项 cyime_greek_letters，见 app/data/cyime_greek_letters.lua。 */
-    val greekLetters: Boolean = false,
+    /** 打希腊字母名出希腊字母（xita θ、pi π、alpha α），默认开（12-27 用户拍板）；Rime 选项 cyime_greek_letters，见 app/data/cyime_greek_letters.lua。 */
+    val greekLetters: Boolean = true,
     val cylmLongAlternative: Boolean = false,
     val frostedGlass: FrostedGlassConfig = FrostedGlassConfig(),
     /**
@@ -585,8 +585,8 @@ data class KeyboardInputPreferences(
         const val SYMBOL_NAMES_KEY = "symbol_name_candidates"
         /** 化学式开关；同符号名，写 Rime 选项 cyime_chemical_formulas。新键，读不到就是关。 */
         const val CHEMICAL_FORMULAS_KEY = "chemical_formula_candidates"
-        /** 打希腊字母名出希腊字母开关；同符号名，写 Rime 选项 cyime_greek_letters。新键，读不到就是关。 */
-        const val GREEK_LETTERS_KEY = "greek_letter_candidates"
+        /** 打希腊字母名出希腊字母开关；12-27 默认由关改开，同 candidate_emoji_v2 换新键让老用户 save() 顺手写下的关不再算数。 */
+        const val GREEK_LETTERS_KEY = "greek_letter_candidates_v2"
         const val CYLM_LONG_ALTERNATIVE_KEY = "cylm_long_alternative"
         /** 底部留白滑动移动光标，见 [bottomLiftCursor]。 */
         const val BOTTOM_LIFT_CURSOR_KEY = "bottom_lift_cursor"
@@ -863,7 +863,7 @@ data class KeyboardInputPreferences(
                 candidateEmoji = prefs.getBoolean(CANDIDATE_EMOJI_KEY, true),
                 symbolNames = prefs.getBoolean(SYMBOL_NAMES_KEY, true),
                 chemicalFormulas = prefs.getBoolean(CHEMICAL_FORMULAS_KEY, false),
-                greekLetters = prefs.getBoolean(GREEK_LETTERS_KEY, false),
+                greekLetters = prefs.getBoolean(GREEK_LETTERS_KEY, true),
                 cylmLongAlternative = prefs.getBoolean(CYLM_LONG_ALTERNATIVE_KEY, false),
                 fourteenLetterSwipe = prefs.getBoolean("fourteen_letter_swipe", true),
                 fourteenLetterSwipeDp = normalizeLetterSwipeDistance(prefs.getFloat("fourteen_letter_swipe_dp", 24f)),

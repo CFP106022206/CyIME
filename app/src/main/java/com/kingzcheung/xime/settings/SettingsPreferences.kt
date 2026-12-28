@@ -1306,9 +1306,9 @@ object SettingsPreferences {
         getPrefs(context).edit().putBoolean(KEY_DIRECT_COMPLETION, enabled).apply()
     }
 
-    /** 候选显示全部表情（默认关）：关闭时仅显示常用表情（cyime_emoji.txt）；开启后包含非常用及更多新表情（emoji.txt）。 */
+    /** 候选显示全部表情（默认开）：包含非常用及更多新表情（emoji.txt）；关闭时仅显示常用表情（cyime_emoji.txt）。 */
     fun isCandidateAllEmojiEnabled(context: Context): Boolean =
-        getPrefs(context).getBoolean(KEY_CANDIDATE_ALL_EMOJI, false)
+        getPrefs(context).getBoolean(KEY_CANDIDATE_ALL_EMOJI, true)
 
     fun setCandidateAllEmojiEnabled(context: Context, enabled: Boolean) {
         getPrefs(context).edit().putBoolean(KEY_CANDIDATE_ALL_EMOJI, enabled).apply()

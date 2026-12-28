@@ -206,15 +206,16 @@ class KeyboardInputPreferencesTest {
         assertEquals(false, KeyboardInputPreferences.read(context).symbolNames)
     }
 
-    @Test fun `greek letter candidates are off by default and persist`() {
-        // 别人请求的功能默认关，不改原有习惯；在 语言与方案 › 中文输出 打开。
-        assertEquals(false, KeyboardInputPreferences().greekLetters)
-        assertEquals(false, KeyboardInputPreferences.read(context).greekLetters)
-        KeyboardInputPreferences.read(context).copy(greekLetters = true).save(context)
-        assertEquals(true, values[KeyboardInputPreferences.GREEK_LETTERS_KEY])
+    @Test fun `greek letter candidates are on by default and persist`() {
+        // 12-27 默认由关改开（换新键 greek_letter_candidates_v2，老用户 save() 顺手写下的旧关不再算数）。
+        assertEquals("greek_letter_candidates_v2", KeyboardInputPreferences.GREEK_LETTERS_KEY)
+        assertEquals(true, KeyboardInputPreferences().greekLetters)
         assertEquals(true, KeyboardInputPreferences.read(context).greekLetters)
         KeyboardInputPreferences.read(context).copy(greekLetters = false).save(context)
+        assertEquals(false, values[KeyboardInputPreferences.GREEK_LETTERS_KEY])
         assertEquals(false, KeyboardInputPreferences.read(context).greekLetters)
+        KeyboardInputPreferences.read(context).copy(greekLetters = true).save(context)
+        assertEquals(true, KeyboardInputPreferences.read(context).greekLetters)
     }
 
     @Test fun `chemical formula candidates are off by default and persist`() {

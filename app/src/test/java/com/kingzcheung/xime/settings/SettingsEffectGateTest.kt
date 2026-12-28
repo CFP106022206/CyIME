@@ -143,6 +143,7 @@ class SettingsEffectGateTest {
             "qwerty_period_key" to "旧键，现在读 qwerty_period_key_v2；save() 同时写旧键给降级用",
             "custom_keyboard_layout_status" to "自建布局页的结果提示文字（键盘那边写、布局页读），不是开关",
             "contributor" to "词库贡献文件里的匿名编号，只在贡献页生成和用",
+            "zh" to "语言 id（InputLanguage.CHINESE），存在 enabled_input_languages 集合值里，不是单独的偏好键",
         )
 
         /** read() 读了但不必监听的键（理由）。 */
