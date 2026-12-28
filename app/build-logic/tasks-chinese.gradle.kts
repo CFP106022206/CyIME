@@ -604,9 +604,15 @@ val prepareChineseDictionaries by tasks.registering {
         // common only words of five letters and more, at weight 1, so they never come before a commoner
         // word on the same keys and short ones (zoo, xi) do not sit among Chinese candidates of short
         // inputs (terminal used to be missing on nine keys).
+        val greekNames4 = listOf(
+            "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "theta",
+            "iota", "kappa", "lambda", "omicron", "sigma", "upsilon", "omega",
+        )
         val commonEnglish = file("src/main/assets/english.txt").readLines().map { it.trim().lowercase(java.util.Locale.ROOT) }
             .filter { it.isNotEmpty() }.withIndex().filter { it.index < 3000 || it.value.length >= 5 }
             .associate { it.value to maxOf(1, 3000 - it.index) }
+            .toMutableMap()
+            .apply { greekNames4.forEach { this[it] = maxOf(this[it] ?: 0, 500) } }
         val english = linkedMapOf<String, String>()
         val english14 = linkedMapOf<String, String>()
         val digits = "22233344455566677778889999"
@@ -842,6 +848,7 @@ val prepareChineseDictionaries by tasks.registering {
             }
             mixedWeights.forEach { (text, weight) -> put(text, weight) }
             extraMixed.forEach { put(it[0], maxOf(mixedWeight(it[0]), common)) }
+            greekNames4.forEach { put(it, common) }
             check((weights["ok"] ?: 0) >= common && (weights["b站"] ?: 0) >= common && (weights["meeting"] ?: common) < common) {
                 "English chat weights rescaled: ok ${weights["ok"]}, B站 ${weights["b站"]}, meeting ${weights["meeting"]}, common $common"
             }
