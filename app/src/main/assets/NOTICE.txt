@@ -211,6 +211,12 @@ not bundled in the base APK) are trained on stroke trajectories from KanjiVG (CC
 AnimCJK (Arphic Public License), Make Me a Hanzi (Arphic Public License), CyIME community
 handwriting contributions (CC0-1.0), and Japanese frequency priors from KANJIDIC2 / JMdict.
 
+CyInk-Zh optional Chinese neural handwriting models (handwriting-chinese-neural,
+not bundled in the base APK) are trained on stroke trajectories from Make Me a Hanzi
+(Arphic Public License), AnimCJK (Arphic Public License), CyIME community handwriting
+contributions (CC0-1.0), teacher distillation from ochwpro (MIT), and Chinese word
+frequency priors from rime-ice / LCCC (MIT).
+
 ================================================================================
 Design theme keycap fonts
 ================================================================================

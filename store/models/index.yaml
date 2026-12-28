@@ -170,6 +170,33 @@ models:
             sizeBytes: 51317
             mirrors:
               - "https://github.com/Cyletix/CyIME/releases/download/models/ochwpro-v1.0-char_index.json"
+  - id: handwriting-chinese-neural
+    name: 中文手写增强模型（CyInk-Zh）
+    category: handwriting
+    versions:
+      - version: v3.1
+        date: "2026-12-27"
+        changelog: 可选增强：空间条带金字塔 2D 骨干（8,555 类笔顺无关）配双字切分边界网络，免疫倒笔顺并强化双字连写识别
+        size: 13.2 MB
+        files:
+          - name: cyink_zh_2d.onnx
+            url: "https://github.com/Cyletix/CyIME/releases/download/models/cyink-zh-v3.1-2d.onnx"
+            sha256: "8944fdf2d21d591a72f94aa532fefb6994a97bc0c0f56c4e83b3c3c201df2b9e"
+            sizeBytes: 12694839
+            mirrors:
+              - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/cyink-zh-v3.1-2d.onnx"
+          - name: cyink_zh_boundary.onnx
+            url: "https://github.com/Cyletix/CyIME/releases/download/models/cyink-zh-v3.1-boundary.onnx"
+            sha256: "1b039719171f79bc8845ec54234794a50f77d9cc0832a553fdbecef7e3bad0b8"
+            sizeBytes: 377789
+            mirrors:
+              - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/cyink-zh-v3.1-boundary.onnx"
+          - name: cyink_zh_meta.bin
+            url: "https://github.com/Cyletix/CyIME/releases/download/models/cyink-zh-v3.1-meta.bin"
+            sha256: "34f1fb5821776578c99d1089261f25f5bc2b3dcc7659d3a16d67049e825145ff"
+            sizeBytes: 718539
+            mirrors:
+              - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/cyink-zh-v3.1-meta.bin"
   - id: handwriting-rare
     name: 手写生僻字
     category: other
