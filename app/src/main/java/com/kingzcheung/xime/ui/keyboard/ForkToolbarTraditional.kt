@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.keyboard.SimplifiedGlyphIcon
 import com.kingzcheung.xime.keyboard.ToolbarButton
 import com.kingzcheung.xime.keyboard.ToolbarButtonItem
@@ -33,8 +34,14 @@ private const val FORK_GLYPH_FADE_MS = 250
  */
 internal const val FORK_VOICE_READY_MARK = true
 
-/** 听写时随音量放大的光圈画成圆角矩形（圆角同候选选中框），不画正圆（用户 12-21）。工具栏和收起后的悬浮条共用。 */
+/** 听写时随音量放大的光圈画成圆角矩形，不画正圆（用户 12-21）。工具栏和收起后的悬浮条共用。 */
 internal const val FORK_VOICE_HALO_ROUNDED = true
+
+/**
+ * 光圈的圆角。12-21 第一版跟候选选中框（字母键圆角，约 8dp），12-29 用户嫌小，改成固定 12dp：
+ * 光圈 30～42dp，静音时接近圆、声音大时方一些。
+ */
+internal val FORK_VOICE_HALO_CORNER = 12.dp
 
 /** 语音转写中画不画转圈。 */
 internal const val FORK_VOICE_PROCESSING_RING = false

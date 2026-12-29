@@ -1311,8 +1311,8 @@ internal fun microphoneLevel(peak: Float): Float {
  * 展开键盘的工具栏和收起后的悬浮条共用，外观一致。
  */
 internal fun Modifier.microphoneLevelHalo(level: () -> Float, color: Color): Modifier {
-    // fork（ios-look）：光圈改成圆角矩形，圆角和候选选中框、字母键一样（用户 12-21）。大小、透明度照上游。
-    val forkCorner = if (FORK_VOICE_HALO_ROUNDED) candidateHighlightCorner() else null
+    // fork（ios-look）：光圈改成圆角矩形（用户 12-21；圆角 12-29 加大，见 FORK_VOICE_HALO_CORNER）。大小、透明度照上游。
+    val forkCorner = if (FORK_VOICE_HALO_ROUNDED) FORK_VOICE_HALO_CORNER else null
     return drawBehind {
         val value = level()
         val haloColor = color.copy(alpha = 0.30f + 0.30f * value)
