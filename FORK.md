@@ -103,6 +103,7 @@
 | 九键 ↔ 数字页换页时键帽不淡，只有键上的字、图标从 20% 淡入（12-21，用户：两页键位一样，整块淡入键帽也闪一下）。别的换布局（26 键、符号页等键位变了的）照原来整块淡入。九键「声」打开、收起声调小键盘也一样只淡字（原来直接换）。键帽由 `keyGlow` 画，它最后接 `forkKeyLabelFade`，之后画的只有键上的内容；左栏的字另外接。`ForkKeyLabelFade.kt`（`FORK_KEY_LABEL_FADE`）；上游文件只加钩子：`KeyGlow`（一行）、`KeyboardView`（底层键盘外面包一层、`cySwapFadeIn` 的 `instantKey` 多一项）、`T9KeyboardLayout` / `NumberKeyboardLayout` 左栏各一行 | `feat(动效)` 只淡字那个提交 |
 | 小米系统的键盘振动（12-24，用户：超级小爱输入法默认的按键振动最干脆，CyIME 和 Gboard 结尾有一点尾震）。拆它的 APK 看到按键不走 Android 通用触感，而是调系统私有的 `miui.util.HapticFeedbackUtil`，按键播 `MiuiHapticFeedbackConstants.MIUI_KEYBOARD`、长按播 `MIUI_MESH_HEAVY`（默认「系统」振动方式：`HapticFeedbackUtil(context, true).performHapticFeedback(id, false)`）；波形在系统和驱动里。系统里常数名是 `FLAG_MIUI_HAPTIC_KEYBOARD`（0x10000016）、`FLAG_MIUI_HAPTIC_MESH_HEAVY`（0x10000004），用到的构造、`performHapticFeedback(int, boolean)`、`isSupportLinearMotorVibrate()` 和这两个常数在隐藏 API 名单里都是 sdk（不拦），12-24 从手机 `miui-framework.jar` 读出；第一版照 miuix 的名字写成 `MIUI_KEYBOARD`，找不到，开关不出现、也没生效。fork 用反射照调：按下、长按走它，抬起、移光标照旧；「启用」里调过强度时照强度设置；不是小米系统、调用失败就走原来的振动。「按键效果 › 振动反馈 › 小米键盘振动」开关（`fork_miui_haptic`，默认开，只在小米系统上出现）。`ForkMiuiHaptic.kt`、`ForkMiuiHapticSetting.kt`；上游文件只加钩子：`FeedbackManager`（`hapticFeedback` 里一行、读开关、释放）、`KeyEffectSettingsScreen`（开关）、`SettingsSearch`（搜索） | `feat(振动)` 小米键盘振动那个提交；12-24 提了 issue #1285 |
 | 九键展开候选时左栏底键「单字」换成「声」（12-25，用户：展开时不会特地用单字选字，标了声调往往也只剩单字）。和九键左下「声」同一格；按了先收起展开页，再开声调小键盘，和平时按「声」一样，标完回到候选栏，要看更多再展开。只在九键、「九键标声调」开着、正在打拼音时换；26 键、14 键的展开页和没在打拼音时（联想）照旧是「单字」。上游文件只加钩子：`CandidatePage`（`CandidatePageCallbacks.forkToneKey`，非空时画「声」）、`KeyboardView`（接上收起和 `fork_tone_toggle`） | `feat(九键)` 展开页「声」那个提交 |
+| 停顿后的整理只在打完最后一键马上能换上时做（2027-01-01，用户：1.16.14 打长句候选会突然换顺序，打断输入；「如果无法做到打字完瞬间重排，体验上弊大于利，常用词靠词频往前走就好；纠错没有明确反馈，也看不出改没改」。1.16.13 没有这个问题）。1.16.14 新加了几处「人已经看见候选才换」，fork 改回 1.16.13：九键一律 100 ms 时问后台整句打分，没算好最多再等 50 ms，过了这一串就不整理（上游：12 键以下等人「真停下来」180～450 ms 才整理，没算好一直等到算好、最多 4 秒）；九键 1～5 键、点过读音的停下来不按前文重挑首选，照 1.16.13 只有 6 键以上的数字串整理；九键退格后不整理；九键拂动整句停下来不整理，只在按空格时挑；字母键盘 1～3 个字母停下来不重挑首选。按空格时的整理、26 键/14 键/双拼 4 个字母以上的停顿整理（1.16.13 就有）照旧。代价：8 层重排在手机上算不进 150 ms 的长句不再自动重排。`ForkPauseRefine.kt`（`LATE = false`）；上游文件只加钩子：`T9InputController`（三处）、`ImeSessionController`（两处） | `fix(候选)` 停顿整理那个提交 |
 ## 查到的原因
 
 记下来，方便以后提 issue、PR 或者上游改了再对照。
@@ -236,6 +237,7 @@
     - 字母键圆角还是比九键小一圈（0.8 倍）；九键翻页键圆角和旁边一样（这次用上游的写法）。
     - 九键「声」键、依序标调、退格；展开页左栏的「声」。
   - 上游 1.16.14 的大改顺带看：九键打常用词、长句准不准；打完马上按空格上屏对不对；剪贴板、自动填充正常。
+- **停顿后不再晚换候选（2027-01-01，`ForkPauseRefine`）**：九键打短词、长句，打完停下来看候选，不再过一会儿自己换顺序或换首选；退格后停下也不换。长句打完马上（0.1 秒左右）换一下是允许的（1.16.13 就这样）。按空格上屏的是看见的那个。要是长句明显不如 1.16.13 准（8 层重排算不进 150 ms），可以试把整句模型换回均衡档（6 层），或把 `GRACE_MS` 调大。
 - **语音光圈圆角 8dp → 12dp（12-29）**：工具栏麦克风和收起后的悬浮条，听写时那块随音量变大的底，圆角比以前圆，静音时接近圆形、声音大时方一点。再大可以改 `FORK_VOICE_HALO_CORNER`（15dp 起静音时就是正圆）。
 - **自动填充横滑（1.16.13 上还没测过，12-29 查）**：代码对过，fork 的横滑和裁剪都接着（`FORK_AUTOFILL_SCROLL` 开着，`CandidateBar` 走 `ForkAutofillScrollRow`，`InlineSuggestionView` 的 `forkClip` 还在，胶囊样式和 1.16.10 测过的一样）。但 1.16.13 合并时这段有冲突，上游又加了两处：建议大小夹进系统规格（#1056 防崩），候选栏比 44dp 高时胶囊上下居中。12-21 那轮清单里没列自动填充。要看：
   - 点账号/密码框，建议条出现、胶囊 12dp 圆角、强调色淡底。

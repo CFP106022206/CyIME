@@ -359,6 +359,8 @@ class T9InputController(
     private fun refineWhenPaused(data: T9RefreshData, revision: Long): Boolean {
         val input = data.result.inputText
         val slips = rawDigitsForSpelling(input, data.panel)
+        // fork（ios-look）：短词、点过读音的不再停下来重挑首选，照 1.16.13 只有 6 键以上的数字串整理（ForkPauseRefine）。
+        if (!com.kingzcheung.xime.service.ForkPauseRefine.LATE) return slips && input.length >= SLIP_DIGITS && refinePaused(input.length, revision, slips)
         return (slips || input.length in 1..32) && refinePaused(input.length, revision, slips)
     }
 
@@ -367,6 +369,9 @@ class T9InputController(
         refinementPoll?.let(mainHandler::removeCallbacks)
         val now = android.os.SystemClock.uptimeMillis()
         if (since != null && now - since >= REFINE_GIVE_UP_MS) return
+        // fork（ios-look）：退格后不整理；整句打分打完最后一键 150 ms 内没算好就不换了，人已经看见了（ForkPauseRefine）。
+        if (!com.kingzcheung.xime.service.ForkPauseRefine.LATE &&
+            (afterDelete || since != null && now - since >= REFINE_FIRST_MS + com.kingzcheung.xime.service.ForkPauseRefine.GRACE_MS)) return
         if (!accepts(admission, epoch) || generation != uiGeneration.get()) return
         val ownerContext = captureInputContext()
         val poll = Runnable {
@@ -393,6 +398,9 @@ class T9InputController(
         }
         refinementPoll = poll
         mainHandler.postDelayed(poll, when {
+            // fork（ios-look）：一律 100 ms 时问，没好隔 16 ms 再问（ForkPauseRefine）。
+            !com.kingzcheung.xime.service.ForkPauseRefine.LATE ->
+                if (since != null) com.kingzcheung.xime.service.ForkPauseRefine.POLL_MS else REFINE_FIRST_MS
             since != null -> synchronized(pause) { pause.askAgainMs(now - since) }
             // 连着退格的，等退完再整理：退一个换一次首选，看着乱跳。
             afterDelete || data.result.inputText.length < SHORT_DIGITS -> synchronized(pause) { pause.delayMs() }

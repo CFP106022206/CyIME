@@ -155,6 +155,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             if (viaT9Controller || ascii || !service.isChineseMode || !state.isComposing || state.hasPrevPage ||
                 profile.language != InputLanguage.CHINESE || profile.mode != com.kingzcheung.xime.settings.InputMode.KEYBOARD ||
                 !t9Flicked(state.engineInput)) return
+            // fork（ios-look）：拂动整句停下来不等整句打分再换，照 1.16.13 只在按空格时挑（ForkPauseRefine）。
+            if (!ForkPauseRefine.LATE) return
             val waiting = Unrefined(state, ui.inputSessionId, state.engineInput.length < 4, t9 = true)
             unrefined = waiting
             launchOmission(waiting, if (picked) PICKED_DELAY_MS else omissionPause.delayMs(), picked)
@@ -174,6 +176,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         // 三个字母以下只按前面的字重挑一次首选。更长的不管纠错开没开都整理：关掉的那几种引擎自己不查（方案补丁写成空名，双拼、
         // 14 键看会话选项），整句重排照做。以前 26 键、双拼把停顿后的纠错都关了，整句重排也跟着没了（2026-12-25）。
         val wordsOnly = state.inputText.length < 4
+        // fork（ios-look）：三个字母以下停下来不重挑首选，照 1.16.13 四个字母起才整理（ForkPauseRefine）。
+        if (wordsOnly && !ForkPauseRefine.LATE) return
         val waiting = Unrefined(state, ui.inputSessionId, wordsOnly)
         unrefined = waiting
         // 停顿按自己的打字节奏算，打字途中不补算；补算占着引擎时退格和下一键都得等（见 OmissionPause）。
