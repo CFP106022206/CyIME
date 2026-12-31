@@ -2590,8 +2590,9 @@ private fun PreeditStableWindow(align: String, maxWidthPx: Int, stepPx: Int,
         androidx.compose.ui.layout.Layout(content) { measurables, constraints ->
             val child = measurables.firstOrNull()?.measure(androidx.compose.ui.unit.Constraints(
                 maxWidth = maxOf(maxWidthPx, 1),
-                maxHeight = if (constraints.hasBoundedHeight) maxOf(constraints.maxHeight, windowHeight, 1)
-                    else androidx.compose.ui.unit.Constraints.Infinity))
+                // fork（ios-look）：高度不按现在这档窗口高量。窗口一固定，这里的上限就是窗口高，气泡永远量不出更高，
+                // 长句折成几行也只露最后一行（用户 2027-01-01 截图，上游 1.16.12 起）。气泡自己最多 3 行（PREEDIT_BUBBLE_MAX_LINES）。
+                maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
             val childWidth = child?.width ?: 0
             val childHeight = child?.height ?: 0
             val width = if (constraints.hasFixedWidth) constraints.maxWidth else childWidth

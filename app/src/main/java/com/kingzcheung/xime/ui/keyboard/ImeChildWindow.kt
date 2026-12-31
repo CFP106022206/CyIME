@@ -80,6 +80,8 @@ internal fun ImeChildWindow(
             setContent(parent) {
                 CompositionLocalProvider(LocalLayoutDirection provides parentLayoutDirection) {
                     Box(Modifier.semantics { popup() }
+                        // fork（ios-look）：窗口不被 320 dp 卡住（ForkPreeditWindow.kt）。
+                        .forkUnclampedWindowWidth({ view.resources.displayMetrics.widthPixels }) { wanted, offered -> forkWantWidth(wanted, offered) }
                         .onSizeChanged { contentSize = it; updatePosition() }
                         // 位置算出来之前不画，免得在左上角闪一下（同 Popup）。
                         .graphicsLayer { alpha = if (positioned) 1f else 0f }) {
@@ -232,6 +234,14 @@ private class ImeChildWindowView(private val host: View) : AbstractComposeView(h
 
     private fun commit() {
         if (added && isAttachedToWindow) runCatching { windowManager.updateViewLayout(this, params) }
+    }
+
+    /** fork（ios-look）：内容要 [wanted] 宽、窗口给了 [offered]：放不下就把窗口宽度直接设成要的，设过以后跟着内容改（ForkPreeditWindow.kt）。 */
+    fun forkWantWidth(wanted: Int, offered: Int) {
+        if (wanted <= 0 || params.width == wanted) return
+        if (params.width <= 0 && wanted <= offered) return
+        params.width = wanted
+        post { commit() }
     }
 
     private fun withSecureFlag(flags: Int): Int {
