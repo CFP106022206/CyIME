@@ -28,11 +28,8 @@ import com.kingzcheung.xime.ui.theme.LocalKeyboardPalette
 
 private const val FORK_GLYPH_FADE_MS = 250
 
-/**
- * 上游 1.16.9 的「离线语音模型已在内存」标记画不画。fork 改成只在麦克风右上角加一个动作回车色（没有时强调色）的小点，
- * 图标颜色不变：麦克风整个变绿留给「正在听写」（用户 12-11；12-10 先整个拿掉过）。见 [voiceModelReady]、[voiceReadyMark]。
- */
-internal const val FORK_VOICE_READY_MARK = true
+// 「离线语音模型已在内存」：fork 原来在麦克风右上角加小点（12-11），上游 1.16.14 改成空心换实心、颜色不变，
+// 12-31 用户选用上游的，fork 的小点拿掉（见 VoiceReadyMark.kt）。
 
 /** 听写时随音量放大的光圈画成圆角矩形，不画正圆（用户 12-21）。工具栏和收起后的悬浮条共用。 */
 internal const val FORK_VOICE_HALO_ROUNDED = true

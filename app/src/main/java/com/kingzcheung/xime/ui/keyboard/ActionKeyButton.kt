@@ -18,7 +18,12 @@ import androidx.compose.ui.unit.dp
 
 data class KeyboardKeyColors(val background: Color, val foreground: Color)
 val LocalEnterKeyColors = androidx.compose.runtime.staticCompositionLocalOf<KeyboardKeyColors?> { null }
+val LocalDeleteKeyColors = androidx.compose.runtime.staticCompositionLocalOf<KeyboardKeyColors?> { null }
 val LocalFunctionKeyColors = androidx.compose.runtime.staticCompositionLocalOf<KeyboardKeyColors?> { null }
+/** 当前输入框的回车键动作名（发送、搜索、换行等），供手写等未显式传参的布局对齐图标与长按换行。 */
+internal val LocalEnterKeyText = androidx.compose.runtime.staticCompositionLocalOf { "回车" }
+/** 「回车发送」开启时长按发送键执行的换行动作（Shift+Enter）。 */
+internal val LocalEnterLongPressNewline = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
 
 /** 主键盘与编辑页使用同一组动作图标，文字保留为无障碍说明。 */
 @Composable
@@ -34,26 +39,30 @@ fun ActionKeyButton(
     shadowEnabled: Boolean = true,
     shadowElevation: Dp = 1.dp,
     shadowShapeRadius: Dp = 8.dp,
-    /** 长按做的事；为空时长按照旧算点一下。 */
+    /** 长按做的事；为空时若键面为「发送」则走长按换行，其余照旧算点一下。 */
     onLongClick: (() -> Unit)? = null,
 ) {
-    val icon = enterKeyIcon(text)
+    val themeIconStyle = com.kingzcheung.xime.ui.theme.currentThemeLook()?.iconStyle
+    val icon = enterKeyIcon(text, themeIconStyle)
+    // fork（ios-look）：发送、搜索等动作时回车用主题的动作回车色（iOS 纯色是蓝），见 enterActionColors。
     val action = if (text == "删除") null else enterActionColors(text)
     val enter = when {
-        text == "删除" -> LocalFunctionKeyColors.current
+        text == "删除" -> LocalDeleteKeyColors.current ?: LocalFunctionKeyColors.current
         action != null -> action
         else -> LocalEnterKeyColors.current
     }
+    val resolvedLongClick = onLongClick ?: enterLongPressNewline(text, LocalEnterLongPressNewline.current)
     EnterActionGlass(action != null) {
     IconKeyButton(icon = rememberVectorPainter(icon), onClick = onClick,
-        backgroundColor = enter?.background ?: backgroundColor, iconColor = enter?.foreground ?: textColor, modifier = modifier,
+        backgroundColor = enter?.background ?: backgroundColor, iconColor = enter?.foreground ?: textColor,
+        modifier = modifier.penControlKeyTarget(),
         onPress = onPress, onRelease = onRelease, contentDescription = text,
         iconSize = enterActionIconSize(text),
         shadowEnabled = shadowEnabled, shadowElevation = shadowElevation,
         shadowShapeRadius = shadowShapeRadius,
         // 键缝动效：删除往里收；其余都是回车（发送、搜索、完成……），点一下整排往上扫。
         gapLight = if (text == "删除") GapLightKind.PULL else GapLightKind.SWEEP,
-        onLongClick = onLongClick)
+        onLongClick = resolvedLongClick)
     }
 }
 
@@ -122,10 +131,13 @@ internal fun enterActionIconSize(text: String): Dp =
  * 画回车图标而不是放大镜、纸飞机（同 iOS）。无障碍说明仍是输入框的动作名。
  */
 @Composable
-internal fun enterKeyIcon(text: String) =
+internal fun enterKeyIcon(
+    text: String,
+    iconStyle: com.kingzcheung.xime.ui.theme.ThemeIconStyle? = com.kingzcheung.xime.ui.theme.ThemeLooks.current?.iconStyle,
+) =
     if (text in ENTER_ACTION_LABELS && LocalEnterComposing.current?.value == true &&
-        com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current?.enterAction != null) Icons.AutoMirrored.Filled.KeyboardReturn
-    else actionKeyIcon(text)
+        com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current?.enterAction != null) actionKeyIcon("回车", iconStyle)
+    else actionKeyIcon(text, iconStyle)
 
 /**
  * 「回车发送」开着、键面写着发送时，长按回车换行（#169：短按发送，长按换行）。
@@ -147,7 +159,10 @@ internal fun heldEnterText(base: String, ctrl: Boolean, shiftHeld: Boolean = fal
 }
 
 /** 回车键（和删除键）按输入框动作名取图标；主键盘、数字、符号和编辑面板共用。 */
-internal fun actionKeyIcon(text: String) = when (text) {
+internal fun actionKeyIcon(
+    text: String,
+    iconStyle: com.kingzcheung.xime.ui.theme.ThemeIconStyle? = com.kingzcheung.xime.ui.theme.ThemeLooks.current?.iconStyle,
+) = com.kingzcheung.xime.ui.theme.ThemeIcons.action(text, iconStyle) ?: when (text) {
     "删除" -> Icons.AutoMirrored.Filled.Backspace
     "搜索" -> Icons.Default.Search
     "发送" -> Icons.AutoMirrored.Filled.Send
