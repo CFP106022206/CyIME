@@ -2553,7 +2553,11 @@ private fun PreeditPreview(text: String, visuals: CandidateBarVisuals, onEdit: (
     ImeChildWindow(positionProvider, preeditWindowFlags(hidden), hidden) {
         // 弹窗里的 dp 按弹窗自己的 density：像素宽在这里换，不用外面候选栏（可能放大过）的 dp。
         val popupDensity = LocalDensity.current
-        val maxWidth = rootWidthPx()?.let { px -> with(popupDensity) { (px - 2 * margin).coerceAtLeast(0).toDp() } }
+        // fork（ios-look）：长句的气泡最宽到两边键帽外缘，左边照旧和最左键帽齐平（b39424438）；按屏宽减 4dp 的话
+        // 窗口放不下，被挤到屏幕边上，左边就不齐了（2027-01-01，窗口不再卡在 320 dp 以后，见 ForkPreeditWindow.kt）。
+        val forkEdgePx = KeyboardKeyEdge.startDp.floatValue.takeIf { it.isFinite() }
+            ?.let { with(popupDensity) { it.dp.roundToPx() } }?.coerceAtLeast(margin) ?: margin
+        val maxWidth = rootWidthPx()?.let { px -> with(popupDensity) { (px - 2 * forkEdgePx).coerceAtLeast(0).toDp() } }
             ?: (screenWidth - 16.dp)
         PreeditStableWindow(align, with(popupDensity) { maxWidth.roundToPx() },
             with(popupDensity) { PREEDIT_WINDOW_STEP.roundToPx() }, labelRect) {
