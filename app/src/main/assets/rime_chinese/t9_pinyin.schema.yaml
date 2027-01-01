@@ -68,7 +68,8 @@ t9:
   # search_lines 条开头（词组模型先挑 search_tried 条给重排读）；拼完再和词组模型自己拼的前 search_beside 句一起挑。以前是词组
   # 模型先拼完、重排只在那几句里挑，两边合起来最好的那句常在半路就丢了。整句话不加标点连着打（15–28 字）时最明显。
   # search_lines 0 = 不用。数字见 DEVELOPMENT.md「长句由两个模型一起拼」。
-  search_lines: 6
+  # fork（ios-look）：关掉。停顿后这一步最多算 400 ms，长句打完约 0.5 秒首选还会换一下；照 1.16.13 只在 100 ms 时整理一次（用户 2027-01-01）。
+  search_lines: 0
   search_tried: 16
   search_beside: 16
   # 一句里夹着简拼（ws 为什么、最后一个字只打声母），见 pinyin_14jian.schema.yaml 的 shorthand_word。九键打全的句子一句没变，扣得少。
